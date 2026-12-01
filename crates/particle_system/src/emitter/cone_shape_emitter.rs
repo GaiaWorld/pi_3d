@@ -11,40 +11,40 @@ use super::{
  * 锥体发射器
  */
 pub struct ConeShapeEmitter {
-    _base_height: f32,
-    _start_radius: f32,
-    /**
-     * 半径域
-     */
-    pub radius_range: f32,
-    _height: f32,
-    _angle: f32,
-    /**
-     * Gets or sets a value indicating if all the particles should be emitted from the spawn point only (the base of the cone)
-     */
-    pub emit_from_spawn_point_only: bool,
-    pub direction_randomizer: f32,
-    /**
-     * 高度范围
-     */
-    pub height_range: f32,
-    /**
-     * 弧形范围
-     */
-    pub arc_value: f32,
-    /**
-     * 弧形范围发射模式
-     */
-    pub arc_mode: EShapeEmitterArcMode,
-    /**
-     * 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
-     */
-    pub arc_spread: f32,
-    /**
-     * 弧形范围发射速度
-     */
-    pub arc_speed: f32,
-    pub(crate) base: ShapeEmitter,
+    // _base_height: f32,
+    // _start_radius: f32,
+    // /**
+    //  * 半径域
+    //  */
+    // pub radius_range: f32,
+    // _height: f32,
+    // _angle: f32,
+    // /**
+    //  * Gets or sets a value indicating if all the particles should be emitted from the spawn point only (the base of the cone)
+    //  */
+    // pub emit_from_spawn_point_only: bool,
+    // pub direction_randomizer: f32,
+    // /**
+    //  * 高度范围
+    //  */
+    // pub height_range: f32,
+    // /**
+    //  * 弧形范围
+    //  */
+    // pub arc_value: f32,
+    // /**
+    //  * 弧形范围发射模式
+    //  */
+    // pub arc_mode: EShapeEmitterArcMode,
+    // /**
+    //  * 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
+    //  */
+    // pub arc_spread: f32,
+    // /**
+    //  * 弧形范围发射速度
+    //  */
+    // pub arc_speed: f32,
+    // pub(crate) base: ShapeEmitter,
 }
 
 impl ConeShapeEmitter {
@@ -132,26 +132,26 @@ impl ConeShapeEmitter {
         result
     }
 
-    pub fn new(radius: f32, angle: f32) -> Self {
-        Self {
-            _base_height: 0.,
-            _start_radius: radius.max(0.0001),
-            radius_range: 0.,
-            _height: 1.,
-            _angle: angle,
-            emit_from_spawn_point_only: false,
-            direction_randomizer: 0.,
-            height_range: 0.,
-            arc_value: std::f32::consts::PI * 2.,
-            // 弧形范围发射模式
-            arc_mode: EShapeEmitterArcMode::Random,
-            // 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
-            arc_spread: 0.,
-            // 弧形范围发射速度
-            arc_speed: 1.,
-            base: ShapeEmitter::new(),
-        }
-    }
+    // pub fn new(radius: f32, angle: f32) -> Self {
+    //     Self {
+    //         _base_height: 0.,
+    //         _start_radius: radius.max(0.0001),
+    //         radius_range: 0.,
+    //         _height: 1.,
+    //         _angle: angle,
+    //         emit_from_spawn_point_only: false,
+    //         direction_randomizer: 0.,
+    //         height_range: 0.,
+    //         arc_value: std::f32::consts::PI * 2.,
+    //         // 弧形范围发射模式
+    //         arc_mode: EShapeEmitterArcMode::Random,
+    //         // 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
+    //         arc_spread: 0.,
+    //         // 弧形范围发射速度
+    //         arc_speed: 1.,
+    //         base: ShapeEmitter::new(),
+    //     }
+    // }
 
     pub fn start_direction_function<'a>(
         shape: &'a TypeShapeEmitter,
@@ -262,90 +262,90 @@ impl ConeShapeEmitter {
         result.z += local_position.z;
     }
 
-    /**
-     * 半径
-     */
-    pub fn get_radius(&self) -> f32 {
-        return self._start_radius;
-    }
-    /**
-     * 半径
-     */
-    pub fn set_radius(&mut self, value: f32) {
-        self._start_radius = value.max(0.0001);
-        self._build_shape();
-    }
+    // /**
+    //  * 半径
+    //  */
+    // pub fn get_radius(&self) -> f32 {
+    //     return self._start_radius;
+    // }
+    // /**
+    //  * 半径
+    //  */
+    // pub fn set_radius(&mut self, value: f32) {
+    //     self._start_radius = value.max(0.0001);
+    //     self._build_shape();
+    // }
 
-    /**
-     * 锥体顶角弧度
-     */
-    pub fn get_angle(&self) -> f32 {
-        return self._angle;
-    }
+    // /**
+    //  * 锥体顶角弧度
+    //  */
+    // pub fn get_angle(&self) -> f32 {
+    //     return self._angle;
+    // }
 
-    /**
-     * 锥体顶角弧度
-     */
-    pub fn set_angle(&mut self, value: f32) {
-        self._angle = value;
-        self._build_shape();
-    }
+    // /**
+    //  * 锥体顶角弧度
+    //  */
+    // pub fn set_angle(&mut self, value: f32) {
+    //     self._angle = value;
+    //     self._build_shape();
+    // }
 
-    /**
-     * 锥体高度 - 当 heightRange > 0
-     */
-    pub fn get_height(&self) -> f32 {
-        return self._height;
-    }
+    // /**
+    //  * 锥体高度 - 当 heightRange > 0
+    //  */
+    // pub fn get_height(&self) -> f32 {
+    //     return self._height;
+    // }
 
-    /**
-     * 锥体高度 - 当 heightRange > 0
-     */
-    pub fn set_height(&mut self, value: f32) {
-        self._height = value.max(0.0);
-        self._build_shape();
-    }
+    // /**
+    //  * 锥体高度 - 当 heightRange > 0
+    //  */
+    // pub fn set_height(&mut self, value: f32) {
+    //     self._height = value.max(0.0);
+    //     self._build_shape();
+    // }
 
-    fn _build_shape(&mut self) {
-        if self._angle != 0. {
-            self._base_height = self._start_radius / (self._angle / 2.).tan();
-        } else {
-            self._base_height = ConeShapeEmitter::MAX_Z;
-        }
-    }
+    // fn _build_shape(&mut self) {
+    //     if self._angle != 0. {
+    //         self._base_height = self._start_radius / (self._angle / 2.).tan();
+    //     } else {
+    //         self._base_height = ConeShapeEmitter::MAX_Z;
+    //     }
+    // }
 
-    /**
-     * Serializes the particle system to a JSON object.
-     * @returns the JSON object
-     */
-    pub fn serialize(&self) -> SerializationObject {
-        SerializationObject {
-            _type: Some(String::from("ConeShapeEmitter")),
-            radius: Some(self._start_radius),
-            angle: Some(self._angle),
-            direction_randomizer: Some(self.direction_randomizer),
-            radius_range: Some(self.radius_range),
-            height_range: Some(self.height_range),
-            emit_from_spawn_point_only: Some(self.emit_from_spawn_point_only),
-            size: None,
-            direction1: None,
-            direction2: None,
-        }
-    }
+    // /**
+    //  * Serializes the particle system to a JSON object.
+    //  * @returns the JSON object
+    //  */
+    // pub fn serialize(&self) -> SerializationObject {
+    //     SerializationObject {
+    //         _type: Some(String::from("ConeShapeEmitter")),
+    //         radius: Some(self._start_radius),
+    //         angle: Some(self._angle),
+    //         direction_randomizer: Some(self.direction_randomizer),
+    //         radius_range: Some(self.radius_range),
+    //         height_range: Some(self.height_range),
+    //         emit_from_spawn_point_only: Some(self.emit_from_spawn_point_only),
+    //         size: None,
+    //         direction1: None,
+    //         direction2: None,
+    //     }
+    // }
 
-    /**
-     * Parse properties from a JSON object
-     * @param serializationObject defines the JSON object
-     */
-    pub fn parse(&mut self, arg: SerializationObject) {
-        self._start_radius = arg.radius.unwrap();
-        self._angle = arg.angle.unwrap();
-        self.direction_randomizer = arg.direction_randomizer.unwrap();
+    // /**
+    //  * Parse properties from a JSON object
+    //  * @param serializationObject defines the JSON object
+    //  */
+    // pub fn parse(&mut self, arg: SerializationObject) {
+    //     self._start_radius = arg.radius.unwrap();
+    //     self._angle = arg.angle.unwrap();
+    //     self.direction_randomizer = arg.direction_randomizer.unwrap();
 
-        self.radius_range = arg.radius_range.unwrap();
-        self.height_range = arg.height_range.unwrap();
-        self.emit_from_spawn_point_only = arg.emit_from_spawn_point_only.unwrap();
-    }
+    //     self.radius_range = arg.radius_range.unwrap();
+    //     self.height_range = arg.height_range.unwrap();
+    //     self.emit_from_spawn_point_only = arg.emit_from_spawn_point_only.unwrap();
+    // }
 
     // const ROTATION: Vector3 = Vector3::new(0., 0., 0.);
     // const position: Vector3 = Vector3::new(0., 0., 0.);

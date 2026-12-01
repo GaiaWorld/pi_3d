@@ -8,8 +8,8 @@ use super::{
 };
 
 pub struct RectangleShapeEmitter {
-    direction: Vector3,
-    pub(crate)  base: ShapeEmitter
+    // direction: Vector3,
+    // pub(crate)  base: ShapeEmitter
 }
 
 impl RectangleShapeEmitter {
@@ -63,8 +63,8 @@ impl RectangleShapeEmitter {
     }
     pub fn new() -> Self {
         Self {
-            direction: Vector3::new(0.0, 0.0, 1.0),
-            base: ShapeEmitter::new(),
+            // direction: Vector3::new(0.0, 0.0, 1.0),
+            // base: ShapeEmitter::new(),
         }
     }
     

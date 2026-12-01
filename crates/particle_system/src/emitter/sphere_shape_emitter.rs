@@ -8,40 +8,40 @@ use super::ishape_emitter_type::*;
  * 球体发射器
  */
 pub struct SphereShapeEmitter {
-    pub max_z: f32,
-    /**
-     * 创建模式
-     */
-    pub direction_mode: EShapeEmitterDirectionMode,
-    /**
-     * 半径
-     */
-    pub radius: f32,
-    /**
-     * 半径域
-     */
-    pub radius_range: f32,
-    /**
-     * 弧形范围
-     */
-    pub arc_value: f32,
-    /**
-     * 弧形范围发射模式
-     */
-    pub arc_mode: EShapeEmitterArcMode,
-    /**
-     * 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
-     */
-    pub arc_spread: f32,
-    /**
-     * 弧形范围发射速度
-     */
-    pub arc_speed: f32,
-    /**
-     * 弧形范围精度
-     */
-    pub arc_spread_limit: f32,
-    pub(crate)  base: ShapeEmitter,
+    // pub max_z: f32,
+    // /**
+    //  * 创建模式
+    //  */
+    // pub direction_mode: EShapeEmitterDirectionMode,
+    // /**
+    //  * 半径
+    //  */
+    // pub radius: f32,
+    // /**
+    //  * 半径域
+    //  */
+    // pub radius_range: f32,
+    // /**
+    //  * 弧形范围
+    //  */
+    // pub arc_value: f32,
+    // /**
+    //  * 弧形范围发射模式
+    //  */
+    // pub arc_mode: EShapeEmitterArcMode,
+    // /**
+    //  * 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
+    //  */
+    // pub arc_spread: f32,
+    // /**
+    //  * 弧形范围发射速度
+    //  */
+    // pub arc_speed: f32,
+    // /**
+    //  * 弧形范围精度
+    //  */
+    // pub arc_spread_limit: f32,
+    // pub(crate)  base: ShapeEmitter,
 }
 
 impl SphereShapeEmitter {
@@ -108,20 +108,20 @@ impl SphereShapeEmitter {
         result
     }
 
-    pub fn new(radius: f32, radius_range: f32) -> Self {
-        Self {
-            max_z: 9999999999.,
-            direction_mode: EShapeEmitterDirectionMode::Unity,
-            radius,
-            radius_range,
-            arc_value: std::f32::consts::PI * 2.,
-            arc_mode: EShapeEmitterArcMode::Random,
-            arc_spread: 0.,
-            arc_speed: 1.,
-            arc_spread_limit: 0.001,
-            base: ShapeEmitter::new()
-        }
-    }
+    // pub fn new(radius: f32, radius_range: f32) -> Self {
+    //     Self {
+    //         max_z: 9999999999.,
+    //         direction_mode: EShapeEmitterDirectionMode::Unity,
+    //         radius,
+    //         radius_range,
+    //         arc_value: std::f32::consts::PI * 2.,
+    //         arc_mode: EShapeEmitterArcMode::Random,
+    //         arc_spread: 0.,
+    //         arc_speed: 1.,
+    //         arc_spread_limit: 0.001,
+    //         base: ShapeEmitter::new()
+    //     }
+    // }
     
     pub fn start_direction_function<'a>(
         _shape: &'a TypeShapeEmitter,

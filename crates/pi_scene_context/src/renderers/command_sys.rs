@@ -238,7 +238,7 @@ pub fn sys_act_renderer_connect(
 pub fn sys_dispose_renderer(
     mut render_graphic: ResMut<PiRenderGraph>,
     graphs: Query<(Entity, &GraphId, &DisposeCan), Changed<DisposeCan>>,
-    renderers: Query<&RendererRenderTargetKey>,
+    mut renderers: Query<(&RendererRenderTargetKey, &mut RendererRenderTarget)>,
     mut error: ResMut<ResErrorRecord>,
     mut targets: ResMut<CustomRenderTargets>,
     // mut performance: ResMut<Performance>,
@@ -249,7 +249,9 @@ pub fn sys_dispose_renderer(
         if let Err(err) = render_graphic.remove_node(nodeid.0) {
             error.graphic(entity.index(), err);
         }
-        if let Ok(rtkey) = renderers.get(entity) {
+        if let Ok((rtkey, mut rt)) = renderers.get_mut(entity) {
+            // log::error!("RENDER DISPOSE: {:?}", entity);
+            *rt = RendererRenderTarget::default();
             if let Some(key) = rtkey.0 {
                 targets.delete(key);
             }

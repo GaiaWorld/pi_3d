@@ -5,9 +5,9 @@ use crate::tools::{normalize, Random};
 use super::{ishape_emitter_type::{EBoxShapeMode, IShapeEmitterType, ShapeEmitter}, TypeShapeEmitter};
 
 pub struct BoxShapeEmitter {
-    pub emit_mode: EBoxShapeMode,
-    pub(crate) direction: Vector3,
-    pub(crate) base: ShapeEmitter,
+    // pub emit_mode: EBoxShapeMode,
+    // pub(crate) direction: Vector3,
+    // pub(crate) base: ShapeEmitter,
 }
 
 impl BoxShapeEmitter {

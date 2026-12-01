@@ -1,8 +1,10 @@
+use std::any::Any;
+
 use crate::{ecs::*, prelude::MemSize};
 
 use pi_bevy_asset::ShareAssetMgr;
 use pi_bevy_render_plugin::{constant::texture_sampler::{ColorFormat, DepthStencilFormat}, PiSafeAtlasAllocator, PiScreenTexture};
-use pi_render::{components::view::target_alloc::{SafeTargetView, ShareTargetView, TargetDescriptor, TextureDescriptor}, renderer::sampler::{BindDataSampler, KeySampler, SamplerRes}, rhi::device::RenderDevice};
+use pi_render::{components::view::target_alloc::{GetTargetView, SafeTargetView, ShareTargetView, TargetDescriptor, TextureDescriptor}, renderer::sampler::{BindDataSampler, KeySampler, SamplerRes}, rhi::device::RenderDevice};
 use pi_scene_math::Number;
 use pi_share::Share;
 use pi_slotmap::SlotMap;
@@ -200,6 +202,12 @@ impl CustomRenderTarget {
         } else {
             None
         }
+    }
+}
+
+impl Drop for CustomRenderTarget {
+    fn drop(&mut self) {
+        // log::error!("Drop CustomRenderTarget: {:?}", (self.rt.type_id(), self.width, self.height,self.color_format));
     }
 }
 

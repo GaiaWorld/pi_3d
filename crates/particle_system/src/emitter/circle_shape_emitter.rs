@@ -4,43 +4,43 @@ use crate::tools::{normalize, Random};
 
 use super::{ishape_emitter_type::*, TypeShapeEmitter};
 
-pub struct SerializationObject {
-    pub _type: String,
-    /**
-     * 半径
-     */
-    pub radius: f32,
-    pub direction_randomizer: f32,
-    /**
-     * 半径域
-     */
-    pub radius_range: f32,
-}
+// pub struct SerializationObject {
+//     pub _type: String,
+//     /**
+//      * 半径
+//      */
+//     pub radius: f32,
+//     pub direction_randomizer: f32,
+//     /**
+//      * 半径域
+//      */
+//     pub radius_range: f32,
+// }
 
 /**
  * 圆形发射器
  */
 pub struct CircleShapeEmitter {
-    radius: f32,
-    radius_range: f32,
-    pub(crate) direction_randomizer: f32,
-    /**
-     * 弧形范围
-     */
-    pub arc_value: f32,
-    /**
-     * 弧形范围发射模式
-     */
-    pub arc_mode: EShapeEmitterArcMode,
-    /**
-     * 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
-     */
-    pub arc_spread: f32,
-    /**
-     * 弧形范围发射速度
-     */
-    pub arc_speed: f32,
-    pub(crate) base: ShapeEmitter,
+    // radius: f32,
+    // radius_range: f32,
+    // pub(crate) direction_randomizer: f32,
+    // /**
+    //  * 弧形范围
+    //  */
+    // pub arc_value: f32,
+    // /**
+    //  * 弧形范围发射模式
+    //  */
+    // pub arc_mode: EShapeEmitterArcMode,
+    // /**
+    //  * 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
+    //  */
+    // pub arc_spread: f32,
+    // /**
+    //  * 弧形范围发射速度
+    //  */
+    // pub arc_speed: f32,
+    // pub(crate) base: ShapeEmitter,
 }
 
 impl CircleShapeEmitter {
@@ -105,22 +105,22 @@ impl CircleShapeEmitter {
         result
     }
 
-    pub fn new(radius: f32, radius_range: f32) -> Self {
-        Self {
-            radius,
-            radius_range,
-            direction_randomizer: 0.,
-            // 弧形范围
-            arc_value: std::f32::consts::PI * 2.,
-            // 弧形范围发射模式
-            arc_mode: EShapeEmitterArcMode::Random,
-            // 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
-            arc_spread: 0.,
-            // 弧形范围发射速度
-            arc_speed: 1.,
-            base: ShapeEmitter::new(),
-        }
-    }
+    // pub fn new(radius: f32, radius_range: f32) -> Self {
+    //     Self {
+    //         radius,
+    //         radius_range,
+    //         direction_randomizer: 0.,
+    //         // 弧形范围
+    //         arc_value: std::f32::consts::PI * 2.,
+    //         // 弧形范围发射模式
+    //         arc_mode: EShapeEmitterArcMode::Random,
+    //         // 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
+    //         arc_spread: 0.,
+    //         // 弧形范围发射速度
+    //         arc_speed: 1.,
+    //         base: ShapeEmitter::new(),
+    //     }
+    // }
 
     pub fn start_direction_function<'a>(
         shape: &'a TypeShapeEmitter,
@@ -184,34 +184,34 @@ impl CircleShapeEmitter {
         result.copy_from(offset);
     }
 
-    /**
-     * Serializes the particle system to a JSON object.
-     * @returns the JSON object
-     */
-    pub fn serialize(&self) -> SerializationObject {
-        // let serializationObject: any = {};
+    // /**
+    //  * Serializes the particle system to a JSON object.
+    //  * @returns the JSON object
+    //  */
+    // pub fn serialize(&self) -> SerializationObject {
+    //     // let serializationObject: any = {};
 
-        SerializationObject {
-            _type: String::from("CircleShapeEmitter"),
-            radius: self.radius,
-            direction_randomizer: self.direction_randomizer,
-            radius_range: self.radius_range,
-        }
-    }
+    //     SerializationObject {
+    //         _type: String::from("CircleShapeEmitter"),
+    //         radius: self.radius,
+    //         direction_randomizer: self.direction_randomizer,
+    //         radius_range: self.radius_range,
+    //     }
+    // }
 
-    /**
-     * Parse properties from a JSON object
-     * @param serializationObject defines the JSON object
-     */
-    pub fn parse(&mut self, serialization_object: SerializationObject) {
-        self.radius = serialization_object.radius;
-        self.radius_range = if serialization_object.radius_range != 1. {
-            serialization_object.radius_range
-        } else {
-            1.
-        };
-        self.direction_randomizer = serialization_object.direction_randomizer;
-    }
+    // /**
+    //  * Parse properties from a JSON object
+    //  * @param serializationObject defines the JSON object
+    //  */
+    // pub fn parse(&mut self, serialization_object: SerializationObject) {
+    //     self.radius = serialization_object.radius;
+    //     self.radius_range = if serialization_object.radius_range != 1. {
+    //         serialization_object.radius_range
+    //     } else {
+    //         1.
+    //     };
+    //     self.direction_randomizer = serialization_object.direction_randomizer;
+    // }
 }
 
 impl IShapeEmitterTypeValue for CircleShapeEmitter {

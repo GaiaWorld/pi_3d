@@ -675,12 +675,12 @@ impl Plugin for SDFPlugin {
 			let font_face_id = font_sheet.font_mgr_mut().create_font_face(&Atom::from("hwkt"));
 			font_sheet.font_mgr_mut().table.sdf2_table.add_font(font_face_id, Arc::new(font_file));
 
-            let f = font_sheet.font_id(Font::new(Atom::from("hwkt"), 20, 400));
-            "点击添加描述信息".chars().for_each(|char| {
-                let id = font_sheet.glyph_id(f, char);
-                font_sheet.measure_width(f, char);
-                log::error!("Glyph: {:?}", (char, id));
-            });
+            // let f = font_sheet.font_id(Font::new(Atom::from("hwkt"), 20, 400));
+            // "点击添加描述信息".chars().for_each(|char| {
+            //     let id = font_sheet.glyph_id(f, char);
+            //     font_sheet.measure_width(f, char);
+            //     log::error!("Glyph: {:?}", (char, id));
+            // });
         }
 
         app.insert_resource(fontsheet);

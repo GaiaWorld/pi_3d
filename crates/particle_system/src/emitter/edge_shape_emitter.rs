@@ -8,31 +8,31 @@ use super::{
 };
 
 pub struct EdgeShapeEmitter {
-    _max_z: f32,
-    _direction_mode: EShapeEmitterDirectionMode,
-    pub size: f32,
-    /**
-     * 弧形范围
-     */
-    pub arc_value: f32,
-    /**
-     * 弧形范围发射模式
-     */
-    pub arc_mode: EShapeEmitterArcMode,
-    /**
-     * 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
-     */
-    pub arc_spread: f32,
-    /**
-     * 弧形范围发射速度
-     */
-    pub arc_speed: f32,
-    /**
-     * 弧形范围精度
-     */
-    pub arc_spread_limit: f32,
+    // _max_z: f32,
+    // _direction_mode: EShapeEmitterDirectionMode,
+    // pub size: f32,
+    // /**
+    //  * 弧形范围
+    //  */
+    // pub arc_value: f32,
+    // /**
+    //  * 弧形范围发射模式
+    //  */
+    // pub arc_mode: EShapeEmitterArcMode,
+    // /**
+    //  * 弧形周围可产生粒子的离散间隔 - 小于0.01 时, 不做间隔计算
+    //  */
+    // pub arc_spread: f32,
+    // /**
+    //  * 弧形范围发射速度
+    //  */
+    // pub arc_speed: f32,
+    // /**
+    //  * 弧形范围精度
+    //  */
+    // pub arc_spread_limit: f32,
 
-    pub(crate)  base: ShapeEmitter,
+    // pub(crate)  base: ShapeEmitter,
 }
 
 impl EdgeShapeEmitter {
@@ -99,19 +99,19 @@ impl EdgeShapeEmitter {
         result
     }
 
-    pub fn new() -> Self {
-        Self {
-            _max_z: 999999999.,
-            _direction_mode: EShapeEmitterDirectionMode::Unity,
-            size: 0.,
-            arc_value: 1.0,
-            arc_mode:  EShapeEmitterArcMode::Random,
-            arc_spread: 0.,
-            arc_speed: 1.,
-            arc_spread_limit: 0.001,
-            base: ShapeEmitter::new(),
-        }
-    }
+    // pub fn new() -> Self {
+    //     Self {
+    //         _max_z: 999999999.,
+    //         _direction_mode: EShapeEmitterDirectionMode::Unity,
+    //         size: 0.,
+    //         arc_value: 1.0,
+    //         arc_mode:  EShapeEmitterArcMode::Random,
+    //         arc_spread: 0.,
+    //         arc_speed: 1.,
+    //         arc_spread_limit: 0.001,
+    //         base: ShapeEmitter::new(),
+    //     }
+    // }
     
     pub fn start_direction_function<'a>(
         shape: &'a TypeShapeEmitter,
@@ -181,30 +181,30 @@ impl EdgeShapeEmitter {
         result.copy_from(offset);
     }
 
-    /**
-     * Serializes the particle system to a JSON object.
-     * @returns the JSON object
-     */
-    pub fn serialize(&self) -> SerializationObject {
-        SerializationObject {
-            _type: Some(String::from("EdgeShapeEmitter")),
-            radius: None,
-            angle: None,
-            direction_randomizer: None,
-            radius_range: None,
-            height_range: None,
-            emit_from_spawn_point_only: None,
-            size: Some(self.size),
-            direction1: None,
-            direction2: None,
-        }
-    }
+    // /**
+    //  * Serializes the particle system to a JSON object.
+    //  * @returns the JSON object
+    //  */
+    // pub fn serialize(&self) -> SerializationObject {
+    //     SerializationObject {
+    //         _type: Some(String::from("EdgeShapeEmitter")),
+    //         radius: None,
+    //         angle: None,
+    //         direction_randomizer: None,
+    //         radius_range: None,
+    //         height_range: None,
+    //         emit_from_spawn_point_only: None,
+    //         size: Some(self.size),
+    //         direction1: None,
+    //         direction2: None,
+    //     }
+    // }
 
-    /**
-     * Parse properties from a JSON object
-     * @param serializationObject defines the JSON object
-     */
-    pub fn parse(&mut self, size: f32) {
-        self.size = size;
-    }
+    // /**
+    //  * Parse properties from a JSON object
+    //  * @param serializationObject defines the JSON object
+    //  */
+    // pub fn parse(&mut self, size: f32) {
+    //     self.size = size;
+    // }
 }

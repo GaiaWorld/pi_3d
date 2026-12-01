@@ -14,20 +14,20 @@ use super::{
  */
 #[derive(Default)]
 pub struct PointShapeEmitter {
-    _max_z: f32,
-    /**
-     * 创建模式
-     */
-    _direction_mode: EShapeEmitterDirectionMode,
-    /**
-     * 第一发射方向
-     */
-    direction1: Vector3,
-    /**
-     * 第二发射方向
-     */
-    direction2: Vector3,
-    pub(crate)  base: ShapeEmitter,
+    // _max_z: f32,
+    // /**
+    //  * 创建模式
+    //  */
+    // _direction_mode: EShapeEmitterDirectionMode,
+    // /**
+    //  * 第一发射方向
+    //  */
+    // direction1: Vector3,
+    // /**
+    //  * 第二发射方向
+    //  */
+    // direction2: Vector3,
+    // pub(crate)  base: ShapeEmitter,
 }
 
 impl PointShapeEmitter {
@@ -41,44 +41,44 @@ impl PointShapeEmitter {
         result
     }
 
-    /**
-     * Serializes the particle system to a JSON object.
-     * @returns the JSON object
-     */
-    pub fn serialize(&self) -> SerializationObject {
-        SerializationObject {
-            _type: Some(String::from("PointShapeEmitter")),
-            radius: None,
-            angle: None,
-            direction_randomizer: None,
-            radius_range: None,
-            height_range: None,
-            emit_from_spawn_point_only: None,
-            size: None,
-            direction1: Some(self.direction1),
-            direction2: Some(self.direction2),
+    // /**
+    //  * Serializes the particle system to a JSON object.
+    //  * @returns the JSON object
+    //  */
+    // pub fn serialize(&self) -> SerializationObject {
+    //     SerializationObject {
+    //         _type: Some(String::from("PointShapeEmitter")),
+    //         radius: None,
+    //         angle: None,
+    //         direction_randomizer: None,
+    //         radius_range: None,
+    //         height_range: None,
+    //         emit_from_spawn_point_only: None,
+    //         size: None,
+    //         direction1: Some(self.direction1),
+    //         direction2: Some(self.direction2),
             
-        }
-    }
+    //     }
+    // }
 
-    /**
-     * Parse properties from a JSON object
-     * @param serializationObject defines the JSON object
-     */
-    pub fn parse(&mut self, arg: SerializationObject) {
-        self.direction1 = arg.direction1.as_ref().unwrap().clone();
-        self.direction2 = arg.direction2.as_ref().unwrap().clone();
-    }
+    // /**
+    //  * Parse properties from a JSON object
+    //  * @param serializationObject defines the JSON object
+    //  */
+    // pub fn parse(&mut self, arg: SerializationObject) {
+    //     self.direction1 = arg.direction1.as_ref().unwrap().clone();
+    //     self.direction2 = arg.direction2.as_ref().unwrap().clone();
+    // }
 
-    pub fn new() -> Self{
-        Self{
-            _max_z: 999999999.,
-            _direction_mode: EShapeEmitterDirectionMode::Unity,
-            direction1: Vector3::new(0.,0.,1.),
-            direction2: Vector3::new(0.,0.,1.),
-            base: ShapeEmitter::new()
-        }
-    }
+    // pub fn new() -> Self{
+    //     Self{
+    //         _max_z: 999999999.,
+    //         _direction_mode: EShapeEmitterDirectionMode::Unity,
+    //         direction1: Vector3::new(0.,0.,1.),
+    //         direction2: Vector3::new(0.,0.,1.),
+    //         base: ShapeEmitter::new()
+    //     }
+    // }
     pub fn start_direction_function<'a>(
         _shape: &'a TypeShapeEmitter,
         direction_to_update: &'a mut Vector3,
