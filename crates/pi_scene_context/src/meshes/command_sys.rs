@@ -144,9 +144,10 @@ pub fn sys_create_instanced_mesh(
                     ActionInstanceMesh::init(source, id_scene.0, refid),
                 );
                 // commands.get_entity(instance).unwrap().insert(bundle);
-                let _ = alter.alter(instance, bundle);
-
                 *flagview = FlagMeshNeedRecheckForView;
+                drop(flagview);
+                drop(instancelist);
+                let _ = alter.alter(instance, bundle);
             }
 
             // 
