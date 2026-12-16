@@ -78,18 +78,7 @@ impl RectangleShapeEmitter {
         direction_to_update.x = shape.param[Self::IDX_DIRECT_X];
         direction_to_update.y = shape.param[Self::IDX_DIRECT_Y];
         direction_to_update.z = shape.param[Self::IDX_DIRECT_Z];
-
-        normalize(local_position, temp);
-
-        let t = shape.base.spherize_direction;
-        direction_to_update.axpy(t, &temp, 1.0 - t);
-       normalize(&direction_to_update, temp);
-
-        temp.x += random.random() * shape.base.randomize_direction;
-        temp.y += random.random() * shape.base.randomize_direction;
-        temp.z += random.random() * shape.base.randomize_direction;
-
-        normalize(&temp, direction_to_update);
+        apply_shape_direction_modifiers(direction_to_update, local_position, &shape.base, random, temp);
     }
 
     pub fn start_position_function<'a>(

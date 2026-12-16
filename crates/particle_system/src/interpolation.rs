@@ -21,6 +21,8 @@ pub fn default_float_interpolation(ptype: TParamType) -> Option<FloatInterpolati
             let mut temp = FloatInterpolation::default();
             temp.mode = EInterpolationCurveMode::Constant;
             temp.constant0 = Some(DefaultValue::START_LIFETIME);
+            temp.constant1 = Some(DefaultValue::START_LIFETIME);
+            interpolate = Some(temp);
         }
         TParamType::TParamTextureSheet => {
             let mut temp = FloatInterpolation::default();
@@ -78,26 +80,36 @@ pub fn parse_color4_gradient(
         match config {
             FourGradientInfo::TInterpolateRandom => {
                 interpolation.mode = EInterpolationGradienMode::Random;
+                interpolation.min_gradients = None;
+                interpolation.max_gradients = None;
             }
             FourGradientInfo::TInterpolateColor(param) => {
                 interpolation.mode = EInterpolationGradienMode::Color;
                 interpolation.constant0 = Some(*param);
                 interpolation.constant1 = Some(*param);
+                interpolation.min_gradients = None;
+                interpolation.max_gradients = None;
             }
             FourGradientInfo::TInterpolateTwoColors(param1, param2) => {
                 interpolation.mode = EInterpolationGradienMode::TwoColors;
                 interpolation.constant0 = Some(*param1);
                 interpolation.constant1 = Some(*param2);
+                interpolation.min_gradients = None;
+                interpolation.max_gradients = None;
             }
             FourGradientInfo::TInterpolateGradient(graient) => {
                 interpolation.mode = EInterpolationGradienMode::Gradient;
                 interpolation.min_gradients = Some(graient.clone());
-                interpolation.max_gradients = Some(graient.clone());
+                interpolation.max_gradients = None;
+                interpolation.constant0 = None;
+                interpolation.constant1 = None;
             }
             FourGradientInfo::TInterpolateTwoGradients(graient1, graient2) => {
                 interpolation.mode = EInterpolationGradienMode::TwoGradients;
                 interpolation.min_gradients = Some(graient1.clone());
                 interpolation.max_gradients = Some(graient2.clone());
+                interpolation.constant0 = None;
+                interpolation.constant1 = None;
             }
         }
     } else {

@@ -4,6 +4,8 @@ use crate::{iparticle_system_config::{
 }, tools::Random};
 use pi_scene_math::{Matrix, Vector3};
 
+use crate::PARTICLE_MIN_VALUE;
+
 use super::PointShapeEmitter;
 
 
@@ -210,6 +212,84 @@ pub enum EBoxShapeMode {
     Edge = 2,
 }
 
+pub(crate) fn normalize_direction(direction: &mut Vector3, fallback: Vector3) {
+    let len = (direction.x * direction.x + direction.y * direction.y + direction.z * direction.z).sqrt();
+    if len > PARTICLE_MIN_VALUE && len.is_finite() {
+        direction.x /= len;
+        direction.y /= len;
+        direction.z /= len;
+    } else {
+        direction.copy_from(&fallback);
+    }
+}
+
+pub(crate) fn apply_spherize_direction(
+    direction: &mut Vector3,
+    local_position: &Vector3,
+    spherize: f32,
+    temp: &mut Vector3,
+) {
+    let amount = if spherize.is_finite() { spherize.clamp(0., 1.) } else { 0. };
+    if amount <= 0. {
+        return;
+    }
+    let len = (local_position.x * local_position.x
+        + local_position.y * local_position.y
+        + local_position.z * local_position.z)
+        .sqrt();
+    if len <= PARTICLE_MIN_VALUE || !len.is_finite() {
+        return;
+    }
+    let inv = 1. - amount;
+    temp.x = direction.x * inv + (local_position.x / len) * amount;
+    temp.y = direction.y * inv + (local_position.y / len) * amount;
+    temp.z = direction.z * inv + (local_position.z / len) * amount;
+    normalize_direction(temp, Vector3::new(0., 0., 1.));
+    direction.copy_from(temp);
+}
+
+pub(crate) fn apply_randomize_direction(
+    direction: &mut Vector3,
+    randomize: f32,
+    random: &mut Random,
+    temp: &mut Vector3,
+) {
+    let amount = if randomize.is_finite() { randomize.clamp(0., 1.) } else { 0. };
+    if amount <= 0. {
+        return;
+    }
+    let rx = random.random_range(-1., 1.);
+    let ry = random.random_range(-1., 1.);
+    let rz = random.random_range(-1., 1.);
+    let rlen = (rx * rx + ry * ry + rz * rz).sqrt();
+    if rlen > PARTICLE_MIN_VALUE && rlen.is_finite() {
+        temp.x = rx / rlen;
+        temp.y = ry / rlen;
+        temp.z = rz / rlen;
+    } else {
+        temp.x = 0.;
+        temp.y = 0.;
+        temp.z = 1.;
+    }
+    let inv = 1. - amount;
+    direction.x = direction.x * inv + temp.x * amount;
+    direction.y = direction.y * inv + temp.y * amount;
+    direction.z = direction.z * inv + temp.z * amount;
+    normalize_direction(direction, Vector3::new(0., 0., 1.));
+}
+
+pub(crate) fn apply_shape_direction_modifiers(
+    direction: &mut Vector3,
+    local_position: &Vector3,
+    base: &ShapeEmitter,
+    random: &mut Random,
+    temp: &mut Vector3,
+) {
+    normalize_direction(direction, Vector3::new(0., 0., 1.));
+    apply_spherize_direction(direction, local_position, base.spherize_direction, temp);
+    apply_randomize_direction(direction, base.randomize_direction, random, temp);
+}
+
 pub fn compute_radians(
     emission_loop: f32,
     emission_progress: f32,
@@ -223,52 +303,59 @@ pub fn compute_radians(
     random: &mut Random,
 ) -> f32 {
     let arc_spread_limit = 0.001;
-    let mut _s = 0.;
-    let mut spread = arc_spread;
-    let mut emission_progress = emission_progress * arc_speed;
+    let arc_value = if arc_value.is_finite() && arc_value.abs() > PARTICLE_MIN_VALUE {
+        arc_value
+    } else {
+        arc_total_value
+    };
+    let spread = if arc_spread.is_finite() { arc_spread.clamp(0., 1.) } else { 0. };
+    let speed = if arc_speed.is_finite() { arc_speed } else { 1. };
+    let quantize = |value: f32, arc_value: f32| -> f32 {
+        if spread > arc_spread_limit {
+            let step = spread * arc_value;
+            if step > PARTICLE_MIN_VALUE {
+                let mut result = (value / step).round() * step;
+                if result >= arc_value - PARTICLE_MIN_VALUE {
+                    result = 0.;
+                }
+                return result;
+            }
+        }
+        value
+    };
 
     match arc_mode {
         EShapeEmitterArcMode::Loop => {
-            let radians = (emission_loop + emission_progress) * arc_total_value;
-            // let loopCount = f32::floor(radians / arcValue);
-            _s = radians % arc_value;
-
-            if spread > arc_spread_limit {
-                spread = spread * arc_value;
-
-                _s = f32::round(_s / spread) * spread;
-            }
+            let radians = (emission_loop + emission_progress) * speed * arc_total_value;
+            quantize(radians.rem_euclid(arc_value), arc_value)
         }
         EShapeEmitterArcMode::PingPong => {
-            let radians = (emission_loop + emission_progress) * arc_total_value;
-            let loop_count = f32::floor(radians / arc_value);
-            _s = radians % arc_value;
-
-            if spread > arc_spread_limit {
-                spread = spread * arc_value;
-
-                _s = f32::round(_s / spread) * spread;
+            let radians = (emission_loop + emission_progress) * speed * arc_total_value;
+            let loop_count = (radians / arc_value).floor();
+            let mut result = quantize(radians.rem_euclid(arc_value), arc_value);
+            if (loop_count as i64) % 2 != 0 {
+                result = (arc_value - result).clamp(0., arc_value);
             }
-
-            if loop_count % 2. == 1. {
-                _s = arc_value - _s;
-            }
+            result
         }
         EShapeEmitterArcMode::BurstsSpread => {
-            emission_progress = emission_index / emission_total;
-            if spread > arc_spread_limit {
-                spread = spread * arc_value;
-
-                emission_progress = f32::round(emission_progress / spread) * spread;
-            }
-
-            _s = arc_value * emission_progress;
+            let fraction = if emission_total > 0. && emission_index.is_finite() && emission_total.is_finite() {
+                (emission_index / emission_total).clamp(0., 1.)
+            } else {
+                0.
+            };
+            let fraction = if spread > arc_spread_limit {
+                let step = spread;
+                (fraction / step).round() * step
+            } else {
+                fraction
+            };
+            arc_value * fraction.clamp(0., 1.)
         }
         _ => {
-            let random: f32 = random.random();
-            _s = 0. + random * (arc_value - 0.);
+            let _ = (emission_loop, emission_progress, emission_index, emission_total, speed);
+            let random_value = random.random();
+            random_value * arc_value
         }
     }
-
-    return _s;
 }

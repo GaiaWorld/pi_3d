@@ -124,20 +124,15 @@ impl SphereShapeEmitter {
     // }
     
     pub fn start_direction_function<'a>(
-        _shape: &'a TypeShapeEmitter,
+        shape: &'a TypeShapeEmitter,
         direction_to_update: &'a mut Vector3,
         local_position: &'a Vector3,
         random: &'a mut Random,
         temp: &'a mut Vector3,
     ) {
-        let mut direction = Vector3::zeros();
-        normalize(&local_position, temp);
-
-        temp.x += random.random() * _shape.base.randomize_direction;
-        temp.y += random.random() * _shape.base.randomize_direction;
-        temp.z += random.random() * _shape.base.randomize_direction;
-
-        normalize(&temp, direction_to_update);
+        direction_to_update.copy_from(local_position);
+        normalize_direction(direction_to_update, Vector3::new(0., 0., 1.));
+        apply_shape_direction_modifiers(direction_to_update, local_position, &shape.base, random, temp);
     }
 
     pub fn start_position_function<'a>(
@@ -168,16 +163,25 @@ impl SphereShapeEmitter {
             random
         );
 
-        let radius = shape.param[Self::IDX_RADIUS];
-        let range: f32 = random.random() * (shape.param[Self::IDX_RADIUS_RANGE]);
-        let rand_radius = radius - radius * range * range;
-        let mut v: f32 = random.random_range(0.0, 1.0);
-        v = 2. * v - 1.;
+        let radius = shape.param[Self::IDX_RADIUS].max(0.);
+        let thickness = if shape.param[Self::IDX_RADIUS_RANGE].is_finite() {
+            shape.param[Self::IDX_RADIUS_RANGE].clamp(0., 1.)
+        } else {
+            0.
+        };
+        let u = random.random();
+        let radius_factor = if thickness <= 0. {
+            1.
+        } else {
+            1. - (1. - u.cbrt()) * thickness
+        };
+        let rand_radius = radius * radius_factor;
+        let v: f32 = random.random() * 2. - 1.;
         let phi = s;
-        let theta = v.acos();
-        let mut rand_x = rand_radius * phi.cos() * theta.sin();
+        let sin_theta = (1. - v * v).max(0.).sqrt();
+        let mut rand_x = rand_radius * phi.cos() * sin_theta;
         let mut rand_z = rand_radius * v;
-        let mut rand_y = rand_radius * phi.sin() * theta.sin();
+        let mut rand_y = rand_radius * phi.sin() * sin_theta;
 
         rand_x += (random.random() * 2.0 - 1.0) * shape.base.randomize_position;
         rand_z += (random.random() * 2.0 - 1.0) * shape.base.randomize_position;

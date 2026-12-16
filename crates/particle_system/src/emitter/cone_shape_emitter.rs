@@ -160,24 +160,11 @@ impl ConeShapeEmitter {
         random: &'a mut Random,
         temp: &'a mut Vector3,
     ) {
-        let _base_height = shape.param[Self::IDX_BASE_HEIGHT];
+        let base_height = shape.param[Self::IDX_BASE_HEIGHT];
         direction_to_update.copy_from(local_position);
-        direction_to_update.z += _base_height;
-        normalize(&direction_to_update, temp);
-
-        normalize(local_position, direction_to_update);
-        let t = shape.base.spherize_direction;
-        temp.axpy(t, &direction_to_update, 1.0 - t);
-
-        normalize(&temp, direction_to_update);
-        temp.copy_from(&direction_to_update);
-
-        // println!("ConeShapeEmitter::start_direction_function2: {}", direction);
-        temp.x += random.random() * shape.base.randomize_direction;
-        temp.y += random.random() * shape.base.randomize_direction;
-        temp.z += random.random() * shape.base.randomize_direction;
-        
-        normalize(&temp, direction_to_update);
+        direction_to_update.z += base_height;
+        normalize_direction(direction_to_update, Vector3::new(0., 0., 1.));
+        apply_shape_direction_modifiers(direction_to_update, local_position, &shape.base, random, temp);
     }
 
     pub fn start_position_function<'a>(
@@ -191,16 +178,19 @@ impl ConeShapeEmitter {
         temp: &'a mut Vector3,
     ) {
         // let angle = shape.param[Self::IDX_ANGLE];
-        let radius_range = shape.param[Self::IDX_RADIUS_RANGE];
-        let height_range = shape.param[Self::IDX_HEIGHT_RANGE];
-        // let direction_randomizer = shape.base.randomize_direction;
-        let arc_value =  shape.param[Self::IDX_ARC_VALUE];
-        let arc_mode =  shape.arc_mode;
-        let arc_spread  = shape.param[Self::IDX_ARC_SPREAD];
+        let radius_thickness = if shape.param[Self::IDX_RADIUS_RANGE].is_finite() {
+            shape.param[Self::IDX_RADIUS_RANGE].clamp(0., 1.)
+        } else {
+            0.
+        };
+        let emit_as_volume = shape.param[Self::IDX_HEIGHT_RANGE] > 0.5;
+        let arc_value = shape.param[Self::IDX_ARC_VALUE];
+        let arc_mode = shape.arc_mode;
+        let arc_spread = shape.param[Self::IDX_ARC_SPREAD];
         let arc_speed = shape.param[Self::IDX_ARC_SPEED];
-        let _base_height = shape.param[Self::IDX_BASE_HEIGHT];
-        let _start_radius = shape.param[Self::IDX_START_RADIUS];
-        let _height = shape.param[Self::IDX_HEIGHT];
+        let base_height = shape.param[Self::IDX_BASE_HEIGHT].max(0.);
+        let start_radius = shape.param[Self::IDX_START_RADIUS].max(0.);
+        let height = shape.param[Self::IDX_HEIGHT].max(0.);
 
         let s = compute_radians(
             emission_loop,
@@ -215,38 +205,39 @@ impl ConeShapeEmitter {
             random,
         );
 
-        let mut h: f32 = 0.;
+        // 圆锥体积均匀采样：截面半径随高度线性增大，按截面积的累计分布反解高度
+        let h = if emit_as_volume && !shape.spawn_point_only && height > PARTICLE_MIN_VALUE {
+            let u = random.random().clamp(0., 1.);
+            if base_height > PARTICLE_MIN_VALUE {
+                let b3 = base_height * base_height * base_height;
+                let top = base_height + height;
+                let t3 = b3 + u * (top * top * top - b3);
+                ((t3.max(0.).cbrt() - base_height) / height).clamp(0., 1.)
+            } else {
+                u
+            }
+        } else {
+            0.
+        };
+        let z = h * height;
 
-        if !shape.spawn_point_only {
-            h = random.random() * height_range;
-        }
-        h = h * h;
-        h = h.max(0.00001);
+        // 半径厚度：0 为圆周表面，1 为圆盘内部均匀面积分布
+        let radius_factor = if radius_thickness <= 0. {
+            1.
+        } else {
+            let u = random.random().clamp(0., 1.);
+            1. - (1. - u.sqrt()) * radius_thickness
+        };
+        let max_radius = if base_height > PARTICLE_MIN_VALUE {
+            start_radius * (base_height + z) / base_height
+        } else {
+            start_radius
+        };
+        let radius = max_radius * radius_factor;
 
-        let t = random.random() * radius_range;
-        let mut radius = _start_radius - _start_radius * t * t;
-        if _base_height > PARTICLE_MIN_VALUE {
-            radius = radius * (h * _height + _base_height) / _base_height;
-        }
-
-        // log::warn!("_base_height radius: {:?}", (_base_height, radius));
-
-        let mut _rand_x = 0.;
-        let mut _rand_z = 0.;
-        let mut _rand_y = 0.;
-
-        // if Self::DIRECTION_MODE == EShapeEmitterDirectionMode::Unity {
-        //     _rand_x = radius * (s).cos();
-        //     _rand_y = radius * (s).sin();
-        //     _rand_z = h * self._height;
-        // } else {
-        //     _rand_x = radius * s.sin();
-        //     _rand_z = radius * s.cos();
-        //     _rand_y = h * self._height;
-        // }
-        _rand_x = radius * (s).cos();
-        _rand_y = radius * (s).sin();
-        _rand_z = h * _height;
+        let mut _rand_x = radius * s.cos();
+        let mut _rand_y = radius * s.sin();
+        let mut _rand_z = z;
 
         _rand_x += (random.random() * 2.0 - 1.0) * shape.base.randomize_position;
         _rand_z += (random.random() * 2.0 - 1.0) * shape.base.randomize_position;

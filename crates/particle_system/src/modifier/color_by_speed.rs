@@ -23,7 +23,14 @@ impl Default for ColorBySpeed {
 impl ColorBySpeed {
     pub fn modify(&self, item: &mut Color4, direction_length: f32, randoms: &BaseRandom) {
         let mut local_result = TEMP_COLOR4_A;
-        let amount = 1.0f32.min(0.0f32.max((direction_length - self.range_x) / self.range_size));
+        let range = self.range_y - self.range_x;
+        let amount = if range.abs() > f32::EPSILON {
+            ((direction_length - self.range_x) / range).clamp(0., 1.)
+        } else if direction_length >= self.range_x {
+            1.
+        } else {
+            0.
+        };
         self.color4_interpolate.compute(amount, &mut local_result, randoms);
 
         *item = item.component_mul(&local_result);

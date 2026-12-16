@@ -10,12 +10,27 @@ use crate::{
 };
 
 pub fn format(config: &IParticleSystemConfig) -> (ParticleCalculatorBase, ParticleCalculatorStartModifiers, ParticleCalculatorOverLifetime, ParticleCalculatorCustomV4, ParticleCalculatorTrail) {
+    let duration = if config.duration.is_finite() {
+        (config.duration.max(0.) * 1000.).round().max(1.) as u32
+    } else {
+        1
+    };
+    let delay = if config.start_delay.is_finite() {
+        (config.start_delay.max(0.) * 1000.).round() as u32
+    } else {
+        0
+    };
+    let maxcount = if config.max_particles.is_finite() {
+        config.max_particles.floor().max(1.) as usize
+    } else {
+        1
+    };
     let mut base = ParticleCalculatorBase {
-        looping: config.looping == 1,
-        prewarm: config.prewarm,
-        delay: (config.start_delay * 1000.) as u32,
-        duration: (config.duration * 1000.) as u32 ,
-        maxcount: config.max_particles as usize,
+        looping: config.looping != 0,
+        prewarm: config.prewarm && config.looping != 0,
+        delay,
+        duration,
+        maxcount,
         scaling_space: config.scaling_mode.mode(),
         simulation_space: config.simulation_space_is_world.mode(),
         render_alignment: config.render_alignment,
@@ -322,10 +337,10 @@ pub fn format_emission(config: &IParticleSystemConfig) -> ParticleCalculatorEmis
     // bursts
     let mut bursts: Vec<TBurstData> = vec![];
     if let Some(v) = &config.emission.1 {
-        let len = v.len();
-        for i in 0..len {
-            bursts.push(v[i].clone());
+        for item in v.iter() {
+            bursts.push(*item);
         }
+        bursts.sort_by(|a, b| a[0].partial_cmp(&b[0]).unwrap_or(std::cmp::Ordering::Equal));
     }
     ParticleCalculatorEmission { 
         bursts,

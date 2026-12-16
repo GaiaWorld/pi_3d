@@ -121,19 +121,23 @@ pub fn apply_float_interpolation_from_one_param_info(
             target.mode = EInterpolationCurveMode::Constant;
             target.constant0 = Some(*one_param);
             target.constant1 = Some(*one_param);
+            target.min_curve = None;
+            target.max_curve = None;
         }
         OneParamInfo::TInterpolateTwoConstants(one_param1, one_param2) => {
             target.mode = EInterpolationCurveMode::TwoConstants;
             target.constant0 = Some(*one_param1);
             target.constant1 = Some(*one_param2);
+            target.min_curve = None;
+            target.max_curve = None;
         }
         OneParamInfo::TInterpolateCurve(one_param_curve) => {
             target.mode = EInterpolationCurveMode::Curve;
             target.min_curve = Some(one_param_curve.clone());
-            target.max_curve = Some(one_param_curve.clone());
+            target.max_curve = None;
         }
         OneParamInfo::TInterpolateTwoCurves(one_param_curve1, one_param_curve2) => {
-            target.mode = EInterpolationCurveMode::Curve;
+            target.mode = EInterpolationCurveMode::TwoCurves;
             target.min_curve = Some(one_param_curve1.clone());
             target.max_curve = Some(one_param_curve2.clone());
         }
@@ -150,19 +154,23 @@ pub fn apply_float_interpolation_from_three_param_info(
             target.mode = EInterpolationCurveMode::Constant;
             target.constant0 = Some(three_param[index]);
             target.constant1 = Some(three_param[index]);
+            target.min_curve = None;
+            target.max_curve = None;
         }
         ThreeParamInfo::TInterpolateTwoConstants(three_param1, three_param2) => {
             target.mode = EInterpolationCurveMode::TwoConstants;
             target.constant0 = Some(three_param1[index]);
             target.constant1 = Some(three_param2[index]);
+            target.min_curve = None;
+            target.max_curve = None;
         }
         ThreeParamInfo::TInterpolateCurve(three_param) => {
             target.mode = EInterpolationCurveMode::Curve;
             target.min_curve = Some(three_param[index].clone());
-            target.max_curve = Some(three_param[index].clone());
+            target.max_curve = None;
         }
         ThreeParamInfo::TInterpolateTwoCurves(three_param1, three_param2) => {
-            target.mode = EInterpolationCurveMode::Curve;
+            target.mode = EInterpolationCurveMode::TwoCurves;
             target.min_curve = Some(three_param1[index].clone());
             target.max_curve = Some(three_param2[index].clone());
         }
@@ -334,14 +342,15 @@ impl Color4Interpolate {
             }
             FourGradientInfo::TInterpolateTwoColors(param1, param2) => {
                 target.gradient.mode = EInterpolationGradienMode::TwoColors;
-                println!("param1:{:?},param2:{:?}", param1, param2);
                 target.gradient.constant0 = Some(*param1);
                 target.gradient.constant1 = Some(*param2);
+                target.gradient.min_gradients = None;
+                target.gradient.max_gradients = None;
             }
             FourGradientInfo::TInterpolateGradient(gradient) => {
                 target.gradient.mode = EInterpolationGradienMode::Gradient;
                 target.gradient.min_gradients = Some(gradient.clone());
-                target.gradient.max_gradients = Some(gradient.clone());
+                target.gradient.max_gradients = None;
             }
             FourGradientInfo::TInterpolateTwoGradients(gradient1, gradient2) => {
                 target.gradient.mode = EInterpolationGradienMode::TwoGradients;

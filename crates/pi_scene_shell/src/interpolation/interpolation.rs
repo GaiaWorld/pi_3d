@@ -143,61 +143,56 @@ pub fn hermite(value1: f32, tangent1: f32, value2: f32, tangent2: f32, amount: f
  * @returns
  */
 pub fn interpolation_curve(amount: f32, curve: &ICurve) -> InterpolationData1 {
-    let key_count = curve.0.len();
+    let keys = &curve.0;
+    let key_count = keys.len();
+    let scale = curve.1;
 
     if key_count == 0 {
-        return curve.1;
+        return scale;
     }
-
-    let mut pre_index = 0;
-    let mut next_index = key_count - 1;
-    // let i = 0;
-    let mut pre = &curve.0[pre_index];
-    let mut next = &curve.0[next_index];
-
+    if keys[0].len() <= KEY_INDEX_VALUE {
+        return scale;
+    }
     if key_count == 1 {
-        return pre[KEY_INDEX_VALUE] * curve.1;
+        return keys[0][KEY_INDEX_VALUE] * scale;
     }
 
-    for i in 0..key_count {
-        pre_index = i;
-        next_index = i + 1;
+    let first = &keys[0];
+    if amount <= first[KEY_INDEX_FRAME] {
+        return first[KEY_INDEX_VALUE] * scale;
+    }
 
-        pre = &curve.0[pre_index];
-        next = &curve.0[next_index];
+    let last = &keys[key_count - 1];
+    if last.len() <= KEY_INDEX_VALUE {
+        return scale;
+    }
+    if amount >= last[KEY_INDEX_FRAME] {
+        return last[KEY_INDEX_VALUE] * scale;
+    }
 
-        if pre_index == 0 && amount <= pre[KEY_INDEX_FRAME] {
-            next_index = pre_index;
-            next = pre;
-            break;
+    for i in 0..key_count - 1 {
+        let pre = &keys[i];
+        let next = &keys[i + 1];
+        if pre.len() <= KEY_INDEX_OUT_TANGENT || next.len() <= KEY_INDEX_IN_TANGENT {
+            continue;
         }
-
-        if pre[KEY_INDEX_FRAME] < amount && amount <= next[KEY_INDEX_FRAME] {
-            break;
-        }
-
-        if next_index == key_count - 1 && next[KEY_INDEX_FRAME] <= amount {
-            pre_index = next_index;
-            pre = next;
-            break;
+        if pre[KEY_INDEX_FRAME] <= amount && amount <= next[KEY_INDEX_FRAME] {
+            let delta_t = next[KEY_INDEX_FRAME] - pre[KEY_INDEX_FRAME];
+            if delta_t.abs() <= f32::EPSILON {
+                return next[KEY_INDEX_VALUE] * scale;
+            }
+            let t = (amount - pre[KEY_INDEX_FRAME]) / delta_t;
+            return hermite(
+                pre[KEY_INDEX_VALUE],
+                pre[KEY_INDEX_OUT_TANGENT] * delta_t,
+                next[KEY_INDEX_VALUE],
+                next[KEY_INDEX_IN_TANGENT] * delta_t,
+                t,
+            ) * scale;
         }
     }
 
-    if pre_index == next_index {
-        return pre[KEY_INDEX_VALUE] * curve.1;
-    }
-
-    // https://en.wikipedia.org/wiki/Cubic_Hermite_spline Interpolation on an arbitrary interval
-    let delta_t = next[KEY_INDEX_FRAME] - pre[KEY_INDEX_FRAME];
-    let amount = (amount - pre[KEY_INDEX_FRAME]) / delta_t;
-
-    return hermite(
-        pre[KEY_INDEX_VALUE],
-        pre[KEY_INDEX_OUT_TANGENT] * delta_t,
-        next[KEY_INDEX_VALUE],
-        next[KEY_INDEX_IN_TANGENT] * delta_t,
-        amount,
-    ) * curve.1;
+    last[KEY_INDEX_VALUE] * scale
 }
 /**
  * 渐变插值
@@ -211,49 +206,34 @@ pub fn interpolation_gradient(amount: f32, gradient: &Vec<IGradient>) -> f32 {
     if key_count == 0 {
         return 1.0;
     }
-
-    let mut pre_index = 0;
-    let mut next_index = key_count - 1;
-
-    let mut pre = gradient[pre_index];
-    let mut next = gradient[next_index];
-
     if key_count == 1 {
-        return pre[GRADIENT_INDEX_VALUE];
+        return gradient[0][GRADIENT_INDEX_VALUE];
     }
 
-    for i in 0..key_count {
-        pre_index = i;
-        next_index = i + 1;
+    let first = gradient[0];
+    if amount <= first[GRADIENT_INDEX_FRAME] {
+        return first[GRADIENT_INDEX_VALUE];
+    }
+    let last = gradient[key_count - 1];
+    if amount >= last[GRADIENT_INDEX_FRAME] {
+        return last[GRADIENT_INDEX_VALUE];
+    }
 
-        pre = gradient[pre_index];
-        next = gradient[next_index];
-
-        if pre_index == 0 && amount <= pre[GRADIENT_INDEX_FRAME] {
-            next_index = pre_index;
-            next = pre;
-            break;
-        }
-
-        if pre[GRADIENT_INDEX_FRAME] < amount && amount <= next[GRADIENT_INDEX_FRAME] {
-            break;
-        }
-
-        if next_index == key_count - 1 && next[GRADIENT_INDEX_FRAME] <= amount {
-            pre_index = next_index;
-            pre = next;
-            break;
+    for i in 0..key_count - 1 {
+        let pre = gradient[i];
+        let next = gradient[i + 1];
+        if pre[GRADIENT_INDEX_FRAME] <= amount && amount <= next[GRADIENT_INDEX_FRAME] {
+            let delta = next[GRADIENT_INDEX_FRAME] - pre[GRADIENT_INDEX_FRAME];
+            if delta.abs() <= f32::EPSILON {
+                return next[GRADIENT_INDEX_VALUE];
+            }
+            let t = (amount - pre[GRADIENT_INDEX_FRAME]) / delta;
+            return pre[GRADIENT_INDEX_VALUE]
+                + (next[GRADIENT_INDEX_VALUE] - pre[GRADIENT_INDEX_VALUE]) * t;
         }
     }
 
-    if pre_index == next_index {
-        return pre[GRADIENT_INDEX_VALUE];
-    }
-
-    let amount =
-        (amount - pre[GRADIENT_INDEX_FRAME]) / (next[GRADIENT_INDEX_FRAME] - pre[GRADIENT_INDEX_FRAME]);
-
-    return pre[GRADIENT_INDEX_VALUE] + (next[GRADIENT_INDEX_VALUE] - pre[GRADIENT_INDEX_VALUE]) * amount;
+    last[GRADIENT_INDEX_VALUE]
 }
 //#endregion
 
@@ -286,40 +266,29 @@ impl IInterpolation<InterpolationData1> for FloatInterpolation {
     fn interpolate(&self, amount: f32, random: f32) -> InterpolationData1 {
         match self.mode {
             EInterpolationCurveMode::TwoConstants => {
-                let constant0 = if self.constant0.is_some() {
-                    self.constant0.unwrap()
-                } else {
-                    0.0
-                };
-                let constant1 = if self.constant1.is_some() {
-                    self.constant1.unwrap()
-                } else {
-                    0.0
-                };
+                let constant0 = self.constant0.or(self.constant1).unwrap_or(0.0);
+                let constant1 = self.constant1.or(self.constant0).unwrap_or(0.0);
                 return random_range(constant0, constant1, random);
             }
             EInterpolationCurveMode::Curve => {
-                let curve = if self.min_curve.is_some() {
-                    self.min_curve.as_ref().unwrap()
-                } else {
-                    self.max_curve.as_ref().unwrap()
-                };
-                return interpolation_curve(amount, curve);
+                if let Some(curve) = self.min_curve.as_ref().or(self.max_curve.as_ref()) {
+                    return interpolation_curve(amount, curve);
+                }
+                return self.constant0.or(self.constant1).unwrap_or(0.0);
             }
             EInterpolationCurveMode::TwoCurves => {
-                // se
-                let min = interpolation_curve(amount, self.min_curve.as_ref().unwrap());
-                let max = interpolation_curve(amount, self.max_curve.as_ref().unwrap());
-                return random_range(min, max, random);
+                return match (&self.min_curve, &self.max_curve) {
+                    (Some(min_curve), Some(max_curve)) => {
+                        let min = interpolation_curve(amount, min_curve);
+                        let max = interpolation_curve(amount, max_curve);
+                        random_range(min, max, random)
+                    }
+                    (Some(curve), None) | (None, Some(curve)) => interpolation_curve(amount, curve),
+                    (None, None) => self.constant0.or(self.constant1).unwrap_or(0.0),
+                };
             }
             _ => {
-                if let Some(v) = self.constant0 {
-                    return v;
-                } else if let Some(v) = self.constant1 {
-                    return v;
-                } else {
-                    return 0.;
-                };
+                return self.constant0.or(self.constant1).unwrap_or(0.0);
             }
         }
     }
@@ -350,19 +319,24 @@ pub fn float_interpolation(
         OneParamInfo::TInterpolateConstant(param) => {
             interpolation.mode = EInterpolationCurveMode::Constant;
             interpolation.constant0 = Some(param * scale);
-            // break;
+            interpolation.constant1 = Some(param * scale);
+            interpolation.min_curve = None;
+            interpolation.max_curve = None;
         }
         OneParamInfo::TInterpolateTwoConstants(param1, param2) => {
             interpolation.mode = EInterpolationCurveMode::TwoConstants;
             interpolation.constant0 = Some(param1 * scale);
             interpolation.constant1 = Some(param2 * scale);
+            interpolation.min_curve = None;
+            interpolation.max_curve = None;
         }
         OneParamInfo::TInterpolateCurve(curve) => {
             interpolation.mode = EInterpolationCurveMode::Curve;
             interpolation.min_curve = Some(scale_curve(curve.clone(), scale));
+            interpolation.max_curve = None;
         }
         OneParamInfo::TInterpolateTwoCurves(curve1, curve2) => {
-            interpolation.mode = EInterpolationCurveMode::Curve;
+            interpolation.mode = EInterpolationCurveMode::TwoCurves;
             interpolation.min_curve = Some(scale_curve(curve1.clone(), scale));
             interpolation.max_curve = Some(scale_curve(curve2.clone(), scale));
         }
@@ -397,126 +371,65 @@ impl Default for Color4Gradient {
         }
     }
 }
+fn interpolate_gradient4(amount: f32, gradients: &IGradient4, result: &mut [f32; 4]) {
+    for i in 0..4 {
+        result[i] = interpolation_gradient(amount, &gradients[i]);
+    }
+}
+
 impl Color4Gradient {
     pub fn interpolate(&self, amount: f32, result: &mut [f32; 4], randoms: &BaseRandom) {
         match self.mode {
             EInterpolationGradienMode::Color => {
-                let temp = if self.constant0.is_some() {
-                    self.constant0.as_ref().unwrap()
-                } else {
-                    self.constant1.as_ref().unwrap()
-                };
-                result[0] = temp[0];
-                result[1] = temp[1];
-                result[2] = temp[2];
-                result[3] = temp[3];
-
+                let temp = self.constant0.or(self.constant1).unwrap_or([1., 1., 1., 1.]);
+                result.copy_from_slice(&temp);
                 return;
             }
             EInterpolationGradienMode::TwoColors => {
-                let temp_min = if self.constant0.is_some() {
-                    self.constant0.as_ref().unwrap()
-                } else {
-                    self.constant1.as_ref().unwrap()
-                };
-                let temp_max = if self.constant1.is_some() {
-                    self.constant1.as_ref().unwrap()
-                } else {
-                    self.constant0.as_ref().unwrap()
-                };
-
-                // let minR = tempMin[0];
-                // let minG = tempMin[1];
-                // let minB = tempMin[2];
-                // let minA = tempMin[3];
-
-                // let maxR = tempMax[0];
-                // let maxG = tempMax[1];
-                // let maxB = tempMax[2];
-                // let maxA = tempMax[3];
-
-                // result[0] = RandomRange(minR, maxR, random());
-                // result[1] = RandomRange(minG, maxG, random());
-                // result[2] = RandomRange(minB, maxB, random());
-                // result[3] = RandomRange(minA, maxA, random());
-
-                let use_min = randoms.base > 0.5;
-                if use_min {
-                    result[0] = temp_min[0];
-                    result[1] = temp_min[1];
-                    result[2] = temp_min[2];
-                    result[3] = temp_min[3];
-                } else {
-                    result[0] = temp_max[0];
-                    result[1] = temp_max[1];
-                    result[2] = temp_max[2];
-                    result[3] = temp_max[3];
+                let temp_min = self.constant0.or(self.constant1).unwrap_or([1., 1., 1., 1.]);
+                let temp_max = self.constant1.or(self.constant0).unwrap_or([1., 1., 1., 1.]);
+                let t = randoms.base.clamp(0., 1.);
+                for i in 0..4 {
+                    result[i] = temp_min[i] + (temp_max[i] - temp_min[i]) * t;
                 }
-
                 return;
             }
             EInterpolationGradienMode::Gradient => {
-                let gradient0 = if self.min_gradients.is_some() {
-                    &self.min_gradients.as_ref().unwrap()[0]
+                if let Some(gradients) = self.min_gradients.as_ref().or(self.max_gradients.as_ref()) {
+                    interpolate_gradient4(amount, gradients, result);
                 } else {
-                    &self.max_gradients.as_ref().unwrap()[0]
-                };
-                let gradient1 = if self.min_gradients.is_some() {
-                    &self.min_gradients.as_ref().unwrap()[1]
-                } else {
-                    &self.max_gradients.as_ref().unwrap()[1]
-                };
-                let gradient2 = if self.min_gradients.is_some() {
-                    &self.min_gradients.as_ref().unwrap()[2]
-                } else {
-                    &self.max_gradients.as_ref().unwrap()[2]
-                };
-                let gradient3 = if self.min_gradients.is_some() {
-                    &self.min_gradients.as_ref().unwrap()[3]
-                } else {
-                    &self.max_gradients.as_ref().unwrap()[3]
-                };
-
-                result[0] = interpolation_gradient(amount, gradient0);
-                result[1] = interpolation_gradient(amount, gradient1);
-                result[2] = interpolation_gradient(amount, gradient2);
-                result[3] = interpolation_gradient(amount, gradient3);
-
+                    let temp = self.constant0.or(self.constant1).unwrap_or([1., 1., 1., 1.]);
+                    result.copy_from_slice(&temp);
+                }
                 return;
             }
             EInterpolationGradienMode::TwoGradients => {
-                let min_gradient0 = &self.min_gradients.as_ref().unwrap()[0];
-                let min_gradient1 = &self.min_gradients.as_ref().unwrap()[1];
-                let min_gradient2 = &self.min_gradients.as_ref().unwrap()[2];
-                let min_gradient3 = &self.min_gradients.as_ref().unwrap()[3];
-
-                let max_gradient0 = &self.max_gradients.as_ref().unwrap()[0];
-                let max_gradient1 = &self.max_gradients.as_ref().unwrap()[1];
-                let max_gradient2 = &self.max_gradients.as_ref().unwrap()[2];
-                let max_gradient3 = &self.max_gradients.as_ref().unwrap()[3];
-
-                let use_min = randoms.base > 0.5;
-                if use_min {
-                    result[0] = interpolation_gradient(amount, min_gradient0);
-                    result[1] = interpolation_gradient(amount, min_gradient1);
-                    result[2] = interpolation_gradient(amount, min_gradient2);
-                    result[3] = interpolation_gradient(amount, min_gradient3);
-                } else {
-                    result[0] = interpolation_gradient(amount, max_gradient0);
-                    result[1] = interpolation_gradient(amount, max_gradient1);
-                    result[2] = interpolation_gradient(amount, max_gradient2);
-                    result[3] = interpolation_gradient(amount, max_gradient3);
+                let t = randoms.base.clamp(0., 1.);
+                match (&self.min_gradients, &self.max_gradients) {
+                    (Some(min_gradients), Some(max_gradients)) => {
+                        let mut min_result = [0.; 4];
+                        let mut max_result = [0.; 4];
+                        interpolate_gradient4(amount, min_gradients, &mut min_result);
+                        interpolate_gradient4(amount, max_gradients, &mut max_result);
+                        for i in 0..4 {
+                            result[i] = min_result[i] + (max_result[i] - min_result[i]) * t;
+                        }
+                    }
+                    (Some(gradients), None) | (None, Some(gradients)) => {
+                        interpolate_gradient4(amount, gradients, result);
+                    }
+                    (None, None) => {
+                        let temp = self.constant0.or(self.constant1).unwrap_or([1., 1., 1., 1.]);
+                        result.copy_from_slice(&temp);
+                    }
                 }
-
                 return;
             }
             _ => {
-                // TODO
-                result[0] = randoms.x;
-                result[1] = randoms.y;
-                result[2] = randoms.z;
-                result[3] = randoms.w;
-
+                result[0] = randoms.x.clamp(0., 1.);
+                result[1] = randoms.y.clamp(0., 1.);
+                result[2] = randoms.z.clamp(0., 1.);
+                result[3] = randoms.w.clamp(0., 1.);
                 return;
             }
         }

@@ -277,15 +277,21 @@ pub fn calc_matrix_velocity<'a>(g_positon: &'a Vector3, g_scale: &'a Vector3, _g
 
     CoordinateSytem3::mul_to(&refwmatrix, &reflmatrix, result);
 
-    let mut lookat = Isometry3::identity();
-    let mut look_target = g_velocity.clone();
-    if look_target.magnitude_squared() < 0.000001 {
-        // matrix = matrix * &lookat.to_matrix();
-    } else {
+    let vlen = CoordinateSytem3::length(g_velocity);
+    if vlen > f32::EPSILON && vlen.is_finite() {
+        let direction = g_velocity.scale(1.0 / vlen);
+        // look_at 的 up 与速度平行时会退化，切换一个垂直参考轴
+        let up = if direction.y.abs() > 0.999 {
+            Vector3::new(0., 0., 1.)
+        } else {
+            Vector3::new(0., 1., 0.)
+        };
         let cood = CoordinateSytem3::left();
-        CoordinateSytem3::transform_normal_floats(look_target.x, look_target.y, look_target.z, &result, &mut look_target);
-        CoordinateSytem3::lookat(&cood, &Vector3::zeros(), g_velocity, &Vector3::new(0., 1., 0.), &mut lookat);
-        CoordinateSytem3::mul_to(&result, &lookat.to_matrix(), refwmatrix);
+        let mut lookat = Isometry3::identity();
+        CoordinateSytem3::lookat(&cood, &Vector3::zeros(), &direction, &up, &mut lookat);
+        let lookat_matrix = lookat.to_matrix();
+        // 先粒子自身旋转/缩放，再应用速度对齐旋转，保持平移不变
+        CoordinateSytem3::mul_to(&lookat_matrix, result, refwmatrix);
         result.copy_from(&refwmatrix);
     }
 }
@@ -331,7 +337,7 @@ pub fn calc_matrix_vertical<'a>(g_positon: &'a Vector3, g_scale: &'a Vector3, _g
     matrix4_compose_no_rotation(g_scale, g_positon, refwmatrix);
 
     let mut l_rotation = SQuaternion::identity();
-    quaternion_from_euler_angles(0., l_euler.y, l_euler.z, &mut l_rotation);
+    quaternion_from_euler_angles(0., 0., l_euler.z, &mut l_rotation);
     l_rotation.normalize_mut();
     matrix4_compose_quaternion(l_scale, &l_rotation, l_positon, reflmatrix);
 
@@ -497,17 +503,21 @@ pub fn quaternion_from_unit_vector(axis: &nalgebra::Unit<Vector3>, vec_to: &Vect
         let x = axis.y * vec_to.z - axis.z * vec_to.y;
         let y = axis.z * vec_to.x - axis.x * vec_to.z;
         let z = axis.x * vec_to.y - axis.y * vec_to.x;
-        // let temp = Vector3::cross(axis, vec_to);
-        // nalgebra::Quaternion::new(r, temp.x, temp.y, temp.z)
         quat.w = r;
-        // quat.i = temp.x;
-        // quat.j = temp.y;
-        // quat.k = temp.z;
         quat.i = x;
         quat.j = y;
         quat.k = z;
     };
-    // quat
+    let len = (quat.w * quat.w + quat.i * quat.i + quat.j * quat.j + quat.k * quat.k).sqrt();
+    if len.is_finite() && len > f32::EPSILON {
+        let inv = 1. / len;
+        quat.w *= inv;
+        quat.i *= inv;
+        quat.j *= inv;
+        quat.k *= inv;
+    } else {
+        *quat = SQuaternion::<Number>::identity();
+    }
 }
 #[inline(always)]
 pub fn calc_local_other<'a>(_g_velocity: &'a Vector3, _length_scale: Number, _length_modify: Number) -> Option<Matrix> {

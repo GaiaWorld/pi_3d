@@ -81,6 +81,20 @@ fn _idx(idx: usize) -> usize {
     idx
 }
 
+/// 用发射器全局旋转的逆旋转，将世界空间向量变换到粒子局部模拟空间。
+pub(crate) fn inverse_rotate_vector(q: &SQuaternion<Number>, v: &Vector3, result: &mut Vector3) {
+    let qi = -q.i;
+    let qj = -q.j;
+    let qk = -q.k;
+    let qw = q.w;
+    let tx = 2.0 * (qj * v.z - qk * v.y);
+    let ty = 2.0 * (qk * v.x - qi * v.z);
+    let tz = 2.0 * (qi * v.y - qj * v.x);
+    result.x = v.x + qw * tx + (qj * tz - qk * ty);
+    result.y = v.y + qw * ty + (qk * tx - qi * tz);
+    result.z = v.z + qw * tz + (qi * ty - qj * tx);
+}
+
 #[derive(Resource)]
 pub struct ParticleSystemInstant(pub pi_time::Instant);
 
@@ -701,37 +715,46 @@ impl ParticleSystemTime {
     /// * emission_time 一次发射器循环的时间 固定的 1000 ms
     /// * duration 粒子系统发射持续时间
     pub fn run(&mut self, delta_ms: u32, emission_time: u32, duration: u32) {
-        self.total_ms += (delta_ms as f32 * self.time_scale) as u32;
-
-        if self.total_ms < self.delay_ms  {
+        self.loop_new = false;
+        let scaled = (delta_ms as f32) * self.time_scale;
+        if !scaled.is_finite() || scaled <= 0. {
             self.running_delta_ms = 0;
-        } else {
-            self.total_running_ms = self.total_ms - self.delay_ms;
-
-            // 初次启动
-            if self.last_running_timems == 0 && self.delay_ms <= self.total_ms {
-                self.running_delta_ms = self.half_frame_time_ms;
-            } else {
-                // 间隔时间到达帧运行间隔
-                if self.delay_ms + self.last_running_timems + self.half_frame_time_ms < self.total_ms {
-                    self.running_delta_ms = self.total_ms - (self.delay_ms + self.last_running_timems);
-                } else {
-                    self.running_delta_ms = 0;
-                    return;
-                }
-            }
-    
-            self.last_running_timems = self.total_ms;
-            self.emission_loop = self.total_running_ms / emission_time;
-            self.emission_progress = (self.total_running_ms - self.emission_loop * emission_time) as Number / (emission_time as Number);
-    
-            let loop_count = self.total_running_ms / duration;
-            if loop_count != self.loop_count {
-                self.loop_new = true;
-            }
-            self.loop_count = loop_count;
-            self.loop_progress = (self.total_running_ms - loop_count * duration) as Number / duration as Number;
+            return;
         }
+        let scaled = scaled.round() as u32;
+        if scaled == 0 {
+            self.running_delta_ms = 0;
+            return;
+        }
+        self.total_ms = self.total_ms.saturating_add(scaled);
+        if self.total_ms < self.delay_ms {
+            self.running_delta_ms = 0;
+            return;
+        }
+
+        let simulated_start = self.last_running_timems.max(self.delay_ms);
+        if self.total_ms <= simulated_start {
+            self.running_delta_ms = 0;
+            return;
+        }
+
+        self.running_delta_ms = self.total_ms - simulated_start;
+        self.last_running_timems = self.total_ms;
+        self.total_running_ms = self.total_running_ms.saturating_add(self.running_delta_ms);
+
+        let emission_time = emission_time.max(1);
+        self.emission_loop = self.total_running_ms / emission_time;
+        self.emission_progress =
+            (self.total_running_ms % emission_time) as Number / emission_time as Number;
+
+        let duration = duration.max(1);
+        let loop_count = self.total_running_ms / duration;
+        if loop_count != self.loop_count {
+            self.loop_new = true;
+            self.loop_count = loop_count;
+        }
+        self.loop_progress =
+            (self.total_running_ms % duration) as Number / duration as Number;
     }
 }
 
@@ -756,20 +779,18 @@ impl ParticleBaseRandom {
     pub fn run(
         &mut self,
         newids: &Vec<IdxParticle>,
-        activeids: &Vec<IdxParticle>,
+        _activeids: &Vec<IdxParticle>,
         random: &mut Random,
     ) {
+        // Unity 中每个粒子的随机种子在创建时确定，生命周期内保持不变。
         newids.iter().for_each(|idx| {
             let item = self.0.get_mut(*idx).unwrap();
             item.base = random.random();
-            item.seed = random.0.gen_range(0..u64::MAX);
-        });
-        activeids.iter().for_each(|idx| {
-            let item = self.0.get_mut(*idx).unwrap();
             item.x = random.random();
             item.y = random.random();
             item.z = random.random();
             item.w = random.random();
+            item.seed = random.0.gen_range(0..u64::MAX);
         });
     }
 }
@@ -777,13 +798,66 @@ impl ParticleBaseRandom {
 /// 新生粒子ID列表
 #[derive(Component, Default)]
 pub struct ParticleSystemEmission {
-    /// 距离上次发射的时间
+    /// 兼容旧字段：当前速率累计的毫秒余量
     pub(crate) last_rate_time: u32,
+    /// 每个 burst 已累计发射的出现次数（跨循环累计，避免跨循环时重复/遗漏）
     pub(crate) burst_loop_count_record: Vec<usize>,
+    /// rate over time 的小数粒子累计
+    pub(crate) rate_accumulator: f32,
 }
 impl ParticleSystemEmission {
     pub fn new() -> Self {
-        Self { last_rate_time: 0, burst_loop_count_record: vec![] }
+        Self { last_rate_time: 0, burst_loop_count_record: vec![], rate_accumulator: 0. }
+    }
+    fn burst_occurrences_in_cycle(burst: &TBurstData, elapsed_ms: f32, duration_ms: f32) -> usize {
+        if burst.len() < 4 {
+            return 0;
+        }
+        let burst_time = burst[0] * 1000.;
+        if !burst_time.is_finite() || burst_time < 0. || burst_time > duration_ms + 1e-3 {
+            return 0;
+        }
+        let count = if burst[1].is_finite() && burst[1] > 0. {
+            burst[1].floor() as usize
+        } else {
+            0
+        };
+        if count == 0 {
+            return 0;
+        }
+        let cycles = if burst[2].is_finite() && burst[2] >= 1. {
+            burst[2].floor() as usize
+        } else {
+            1
+        };
+        if elapsed_ms + 1e-3 < burst_time {
+            return 0;
+        }
+        let interval = if burst[3].is_finite() { burst[3] * 1000. } else { 0. };
+        if cycles <= 1 || interval <= 0. {
+            return cycles;
+        }
+        let limit = elapsed_ms.min(duration_ms);
+        let repeat = ((limit - burst_time + 1e-3) / interval).floor().max(0.) as usize + 1;
+        repeat.min(cycles)
+    }
+    fn burst_occurrences(
+        burst: &TBurstData,
+        isloop: bool,
+        duration: u32,
+        time: &ParticleSystemTime,
+    ) -> usize {
+        let duration = duration.max(1);
+        let full = Self::burst_occurrences_in_cycle(burst, duration as f32, duration as f32);
+        if isloop {
+            let completed = (time.total_running_ms / duration) as usize;
+            let rem = time.total_running_ms % duration;
+            let partial = Self::burst_occurrences_in_cycle(burst, rem as f32, duration as f32);
+            completed.saturating_mul(full).saturating_add(partial)
+        } else {
+            let elapsed = time.total_running_ms.min(duration) as f32;
+            Self::burst_occurrences_in_cycle(burst, elapsed, duration as f32)
+        }
     }
     /// rate_over_time 每秒发射粒子数目
     pub fn start(
@@ -795,72 +869,64 @@ impl ParticleSystemEmission {
         bursts: &Vec<TBurstData>,
         ids: &mut ParticleIDs,
     ) {
+        self.start_with_rate(isloop, duration, time, rate_over_time as f32, bursts, ids);
+    }
+    pub fn start_with_rate(
+        &mut self,
+        isloop: bool,
+        duration: u32,
+        time: &ParticleSystemTime,
+        rate_over_time: f32,
+        bursts: &Vec<TBurstData>,
+        ids: &mut ParticleIDs,
+    ) {
+        let duration = duration.max(1);
         let burstcount = bursts.len();
-        let mut newcount = 0;
+        self.burst_loop_count_record.resize(burstcount, 0);
+        let mut newcount: usize = 0;
 
-        let oldcount = self.burst_loop_count_record.len();
-        if oldcount < burstcount {
-            for _ in oldcount..burstcount {
-                self.burst_loop_count_record.push(0);
+        for (idx, burst) in bursts.iter().enumerate() {
+            let total_occurrences = Self::burst_occurrences(burst, isloop, duration, time);
+            let recorded = self.burst_loop_count_record[idx];
+            if total_occurrences > recorded {
+                let delta = total_occurrences - recorded;
+                let burst_count = if burst.len() > 1 && burst[1].is_finite() && burst[1] > 0. {
+                    burst[1].floor() as usize
+                } else {
+                    0
+                };
+                newcount = newcount.saturating_add(delta.saturating_mul(burst_count));
+                self.burst_loop_count_record[idx] = total_occurrences;
             }
         }
 
-        if isloop == true || time.total_running_ms <= duration {
-            // 新的一轮循环
-            if time.loop_new {
-                // 剩余 Bursts 全部激活
-                let mut idx = 0;
-                bursts.iter().for_each(|burst| {
-                    let busrt_time = (burst[0] * 1000.) as usize;
-                    let busrt_count = burst[1] as usize;
-                    let _busrt_loop = burst[2] as usize;
-                    let busrt_interval = (burst[3] * 1000.) as usize;
-    
-                    if busrt_time < duration as usize {
-                        let needloopcount = (duration as usize - busrt_time + busrt_interval - 1) / busrt_interval;
-                        if needloopcount > self.burst_loop_count_record[idx] {
-                            newcount += (needloopcount - self.burst_loop_count_record[idx]) * busrt_count;
-                        }
-                    }
-    
-                    self.burst_loop_count_record[idx] = 0;
-                    idx += 1;
-                });
-            }
-    
-            let loop_progress_time = (time.loop_progress * duration as Number) as usize;
-            let mut idx = 0;
-            bursts.iter().for_each(|burst| {
-                let busrt_time = (burst[0] * 1000.) as usize;
-                let busrt_count = burst[1] as usize;
-                let _busrt_loop = burst[2] as usize;
-                let busrt_interval = (burst[3] * 1000.) as usize;
-    
-                if busrt_time < loop_progress_time as usize {
-                    let needloopcount = (loop_progress_time as usize - busrt_time + busrt_interval - 1) / busrt_interval;
-                    if needloopcount > self.burst_loop_count_record[idx] {
-                        newcount += (needloopcount - self.burst_loop_count_record[idx]) * busrt_count;
-                    }
-                    self.burst_loop_count_record[idx] = needloopcount;
-                }
-    
-                idx += 1;
-            });
+        let active_delta_ms = if isloop {
+            time.running_delta_ms
+        } else {
+            let prev = time.total_running_ms.saturating_sub(time.running_delta_ms);
+            let start = prev.min(duration);
+            let end = time.total_running_ms.min(duration);
+            end.saturating_sub(start)
+        };
 
-            if rate_over_time > 0 {
-                self.last_rate_time += time.running_delta_ms;
-                let per_rate_time = 1000. / rate_over_time as Number;
-                let count = ((self.last_rate_time as Number) / per_rate_time).floor() as usize;
+        if rate_over_time.is_finite() && rate_over_time > 0. && active_delta_ms > 0 {
+            let per_rate_time = 1000. / rate_over_time as Number;
+            if per_rate_time.is_finite() && per_rate_time > 0. {
+                self.rate_accumulator += active_delta_ms as f32;
+                let count = ((self.rate_accumulator / per_rate_time) + 1e-4).floor().max(0.) as usize;
                 if count > 0 {
-                    self.last_rate_time = self.last_rate_time - (per_rate_time * count as Number) as u32;
-                    newcount += count;
-                } else if time.loop_count == 0 && ids.actives.len() == 0 {
-                    self.last_rate_time += (per_rate_time) as u32;
+                    self.rate_accumulator -= count as f32 * per_rate_time;
+                    if self.rate_accumulator < 0. && self.rate_accumulator > -1e-2 {
+                        self.rate_accumulator = 0.;
+                    }
+                    newcount = newcount.saturating_add(count);
                 }
             }
+        } else if rate_over_time <= 0. {
+            self.rate_accumulator = 0.;
         }
-        
-        // log::error!("{:?}", (isloop, time.total_running_ms, duration, newcount));
+        self.last_rate_time = self.rate_accumulator.max(0.) as u32;
+
         ids.create_new(newcount);
     }
 }
@@ -896,7 +962,7 @@ impl ParticleAgeLifetime {
             let randoms = randomlist.get(*idx).unwrap();
             self.0[*idx] = AgeLifeTime {
                 age: 0,
-                lifetime: (calculator.interpolate(time.loop_progress, randoms.base) * 1000.) as u32,
+                lifetime: (calculator.interpolate(time.loop_progress, randoms.base) * 1000.).max(0.) as u32,
                 progress: 0.,
             };
         });
@@ -1009,9 +1075,10 @@ impl ParticleLocalPosition {
             let local_position = &position_to_update;
             emitter.start_direction_function(&mut direction_to_update.velocity_start, local_position, &mut random, tempvec3);
 
-            let startspeed = startspeed.0.interpolate(time.emission_progress, randoms.base);
+            let startspeed = startspeed.0.interpolate(time.loop_progress, randoms.base);
             direction_to_update.velocity_start.scale_mut(startspeed);
             direction_to_update.value.copy_from(&direction_to_update.velocity_start);
+            direction_to_update.length = CoordinateSytem3::length(&direction_to_update.velocity_start);
             direction_to_update.velocity_force.x = 0.;direction_to_update.velocity_force.y = 0.;direction_to_update.velocity_force.z = 0.;
 
             // log::warn!("StartPosition: {:?}, Direction: {:?}", position_to_update, direction_to_update.velocity_start);
@@ -1042,7 +1109,7 @@ impl ParticleLocalRotation {
         newids.iter().for_each(|idx| {
             let randoms = randomlist.get(*idx).unwrap();
             let item = self.0.get_mut(*idx).unwrap();
-            calculator.modify(item, time.emission_progress, randoms);
+            calculator.modify(item, time.loop_progress, randoms);
         });
     }
     pub fn run(
@@ -1343,17 +1410,12 @@ impl ParticleGravityFactor {
         
         let mut factor = 0.;
         calculator.0.modify(&mut factor, age.progress, delta_seconds, randoms);
-        // log::error!("Gravity: {}", factor);
-        if factor.abs() < PARTICLE_MIN_VALUE {
-            item.value.copy_from_slice(&[0., 0., 0.]);
-        } else {
-            // item.value.copy_from(&calculator.1.scale(factor));
-            let x = calculator.1.x * factor;
-            let y = calculator.1.y * factor;
-            let z = calculator.1.z * factor;
-            CoordinateSytem3::transform_normal_floats(x, y, z, &emitmatrix.matrix_invert, &mut item.value);
-            // log::warn!("Gravity {:?}", (1, &item.value));
-        }
+        let world = Vector3::new(
+            calculator.1.x * factor,
+            calculator.1.y * factor,
+            calculator.1.z * factor,
+        );
+        inverse_rotate_vector(&emitmatrix.rotation, &world, &mut item.value);
     }
     fn _run<'a>(
         items: &'a mut Vec<GravityFactor>,
@@ -1374,12 +1436,12 @@ impl ParticleGravityFactor {
             let mut factor = 0.;
             calculator.0.modify(&mut factor, age.progress, delta_seconds, randoms);
 
-            // item.value.copy_from(&calculator.1.scale(factor));
-            let x = calculator.1.x * factor;
-            let y = calculator.1.y * factor;
-            let z = calculator.1.z * factor;
-            CoordinateSytem3::transform_normal_floats(x, y, z, &emitmatrix.matrix_invert, &mut item.value);
-            // log::warn!("Gravity {:?}", (0, &item.value));
+            let world = Vector3::new(
+                calculator.1.x * factor,
+                calculator.1.y * factor,
+                calculator.1.z * factor,
+            );
+            inverse_rotate_vector(&emitmatrix.rotation, &world, &mut item.value);
         });
     }
 }
@@ -1418,7 +1480,7 @@ impl ParticleForce {
                 Self {
                     values: vec,
                     _runcall: Self::_run,
-                    _idxcall: _idx_constant,
+                    _idxcall: _idx,
                 }
             }
         }
@@ -1455,7 +1517,8 @@ impl ParticleForce {
         calculator.modify(item, age.progress, delta_seconds, randoms);
 
         if calculator.is_local_space == false {
-            CoordinateSytem3::transform_normal_floats(item.value.x, item.value.y, item.value.z, &emitmatrix.matrix_invert, &mut item.value);
+            let world = item.value.clone();
+            inverse_rotate_vector(&emitmatrix.rotation, &world, &mut item.value);
         }
     }
     fn _run<'a>(
@@ -1477,7 +1540,8 @@ impl ParticleForce {
             calculator.modify(item, age.progress, delta_seconds, randoms);
 
             if calculator.is_local_space == false {
-                CoordinateSytem3::transform_normal_floats(item.value.x, item.value.y, item.value.z, &emitmatrix.matrix_invert, &mut item.value);
+                let world = item.value.clone();
+                inverse_rotate_vector(&emitmatrix.rotation, &world, &mut item.value);
             }
         });
     }
@@ -1507,13 +1571,28 @@ impl ParticleVelocity {
         _: &ParticleSystemTime,
         calculator: &VelocityOverLifetime,
     ) {
-        // let delta_seconds = time.running_delta_ms as f32 / 1000.0;
+        self.run_with_emit_matrix(ids, ages, randomlist, calculator, None);
+    }
+    pub fn run_with_emit_matrix(
+        &mut self,
+        ids: &Vec<IdxParticle>,
+        ages: &Vec<AgeLifeTime>,
+        randomlist: &Vec<BaseRandom>,
+        calculator: &VelocityOverLifetime,
+        emitmatrixs: Option<&ParticleEmitMatrix>,
+    ) {
         ids.iter().for_each(|idx| {
             let item = self.0.get_mut(*idx).unwrap();
             let randoms = randomlist.get(*idx).unwrap();
             let age = ages.get(*idx).unwrap();
-            
+
             calculator.modify(item, age.progress, randoms);
+            if !calculator.is_local_space {
+                if let Some(emitmatrix) = emitmatrixs.and_then(|items| items.get(*idx)) {
+                    let world = item.value.clone();
+                    inverse_rotate_vector(&emitmatrix.rotation, &world, &mut item.value);
+                }
+            }
         });
     }
 }
@@ -1834,15 +1913,16 @@ impl ParticleDirection {
         positions: &mut Vec<Vector3>,
         emitter: &TypeShapeEmitter,
         time: &ParticleSystemTime,
-        temp: &mut Vector3,
+        _temp: &mut Vector3,
         orbit_center: &mut Vector3,
         orbit_direction: &mut Vector3,
     ) {
-        // log::warn!("Direction: ");
         let delta_seconds = time.running_delta_ms as f32 / 1000.0;
+        if delta_seconds <= 0. || !delta_seconds.is_finite() {
+            return;
+        }
         let inv_delta_seconds = 1. / delta_seconds;
-        let half_delta_seconds = delta_seconds * 0.5;
-        // let origin = Vector3::zeros();
+
         ids.iter().for_each(|idx| {
             let force: &Force = forces.get(*idx).unwrap();
             let gravity: &GravityFactor = gravities.get(*idx).unwrap();
@@ -1855,101 +1935,79 @@ impl ParticleDirection {
             let direction: &mut Direction = self.0.get_mut(*idx).unwrap();
             let position = positions.get_mut(*idx).unwrap();
 
-            // 力 -> 加速度
-            // let a = force.value + gravity.value; //  / 1.; // 质量为 1
-            // direction.velocity_force += a.scale(half_delta_seconds);
-            direction.velocity_force.x += (force.value.x + gravity.value.x) * half_delta_seconds;
-            direction.velocity_force.y += (force.value.y + gravity.value.y) * half_delta_seconds;
-            direction.velocity_force.z += (force.value.z + gravity.value.z) * half_delta_seconds;
+            // 加速度按完整帧间隔积分到持久速度中
+            direction.velocity_force.x += (force.value.x + gravity.value.x) * delta_seconds;
+            direction.velocity_force.y += (force.value.y + gravity.value.y) * delta_seconds;
+            direction.velocity_force.z += (force.value.z + gravity.value.z) * delta_seconds;
 
-            // let mut velocity = velocity.value + direction.velocity_force + direction.velocity_start;
-            let temp = temp.as_mut_slice();
-            temp[0] = velocity.value.x + direction.velocity_force.x + direction.velocity_start.x;
-            temp[1] = velocity.value.y + direction.velocity_force.y + direction.velocity_start.y;
-            temp[2] = velocity.value.z + direction.velocity_force.z + direction.velocity_start.z;
-
-            let velocity = temp;
-            // log::error!("Velocity: {:?}", (velocity, force.value, gravity.value, direction.velocity_start));
+            let mut vx = velocity.value.x + direction.velocity_force.x + direction.velocity_start.x;
+            let mut vy = velocity.value.y + direction.velocity_force.y + direction.velocity_start.y;
+            let mut vz = velocity.value.z + direction.velocity_force.z + direction.velocity_start.z;
 
             // 轨道速度
-            emitter.orbit_center(&position, orbit_offset, orbit_center);
-            // let radial_vec: Vector3 = position.sub(&orbit_center);
+            emitter.orbit_center(position, orbit_offset, orbit_center);
             orbit_center.x = position.x - orbit_center.x;
             orbit_center.y = position.y - orbit_center.y;
             orbit_center.z = position.z - orbit_center.z;
-            orbit_direction.x = 0.; orbit_direction.y = 0.; orbit_direction.z = 0.;
             let radial_vec = &orbit_center;
-            if PARTICLE_MIN_VALUE < orbit_velocity.1 {
-                let temp = delta_seconds * speedfactor.value;
-                let orbit_rotation = CoordinateSytem3::rotation_matrix_from_euler_angles(orbit_velocity.0.x * temp, orbit_velocity.0.y * temp, orbit_velocity.0.z * temp);
-                
-                // orbit_direction = orbit_rotation.transform_vector(&radial_vec) - radial_vec;
-                orbit_rotation.matrix().mul_to(&radial_vec, orbit_direction);
+            orbit_direction.x = 0.;
+            orbit_direction.y = 0.;
+            orbit_direction.z = 0.;
+
+            if orbit_velocity.1 > PARTICLE_MIN_VALUE {
+                let scaled_delta = delta_seconds * speedfactor.value;
+                let orbit_rotation = CoordinateSytem3::rotation_matrix_from_euler_angles(
+                    orbit_velocity.0.x * scaled_delta,
+                    orbit_velocity.0.y * scaled_delta,
+                    orbit_velocity.0.z * scaled_delta,
+                );
+                orbit_rotation.matrix().mul_to(radial_vec, orbit_direction);
                 orbit_direction.x -= radial_vec.x;
                 orbit_direction.y -= radial_vec.y;
                 orbit_direction.z -= radial_vec.z;
-            };
-            if PARTICLE_MIN_VALUE < orbit_radial.abs() {
-                let radial_len = CoordinateSytem3::length(&radial_vec);
-                if PARTICLE_MIN_VALUE < radial_len {
-                    let scl = 1. / radial_len * orbit_radial;
-                    // velocity += radial_vec.scale(1. / radial_len).scale(*orbit_radial);
-                    velocity[0] += radial_vec.x * scl;
-                    velocity[1] += radial_vec.y * scl;
-                    velocity[2] += radial_vec.z * scl;
-                };
             }
-
-            // velocity.scale_mut(speedfactor.value);
-            velocity[0] *= speedfactor.value;
-            velocity[1] *= speedfactor.value;
-            velocity[2] *= speedfactor.value;
-
-            // let mut new_direction = velocity.scale( delta_seconds) + orbit_direction;
-            velocity[0] *= delta_seconds;
-            velocity[1] *= delta_seconds;
-            velocity[2] *= delta_seconds;
-            velocity[0] += orbit_direction.x;
-            velocity[1] += orbit_direction.y;
-            velocity[2] += orbit_direction.z;
-            // log::warn!("velocity: {:?}, {:?}, {:?}", velocity, new_direction, delta_seconds);
-
-            let mut directionscalar = (velocity[0] * velocity[0] + velocity[1] * velocity[1] + velocity[2] * velocity[2]).sqrt(); // new_direction.metric_distance(&origin);
-            if limitscalar.value < Number::MAX {
-                let limitscalarval = limitscalar.value * delta_seconds;
-                let delta = directionscalar - limitscalarval;
-                if PARTICLE_MIN_VALUE < delta {
-                    // let factor = limitscalarval + (delta) * Number::exp(Number::ln(delta + 1.0) * (0. - limitscalar.dampen));
-                    // let factor = 1.0 - limitscalar.dampen * delta / directionscalar * (0.66);
-
-                    let factor = (directionscalar - delta * limitscalar.dampen);
-
-                    // new_direction.scale_mut(factor / directionscalar);
-                    let scl = factor / directionscalar;
-                    velocity[0] *= scl;
-                    velocity[1] *= scl;
-                    velocity[2] *= scl;
-
-                    directionscalar = factor;
-                    // log::warn!("Limit: {:?}, {:?}, {:?}", limitscalarval, directionscalar, factor);
+            if orbit_radial.abs() > PARTICLE_MIN_VALUE {
+                let radial_len = CoordinateSytem3::length(radial_vec);
+                if radial_len > PARTICLE_MIN_VALUE {
+                    let scl = orbit_radial / radial_len;
+                    vx += radial_vec.x * scl;
+                    vy += radial_vec.y * scl;
+                    vz += radial_vec.z * scl;
                 }
             }
 
-            // direction.value = new_direction.scale(inv_delta_seconds);
-            direction.value.x = velocity[0] * inv_delta_seconds;
-            direction.value.y = velocity[1] * inv_delta_seconds;
-            direction.value.z = velocity[2] * inv_delta_seconds;
+            vx *= speedfactor.value;
+            vy *= speedfactor.value;
+            vz *= speedfactor.value;
 
-            direction.length = directionscalar / delta_seconds;
+            let mut dx = vx * delta_seconds + orbit_direction.x;
+            let mut dy = vy * delta_seconds + orbit_direction.y;
+            let mut dz = vz * delta_seconds + orbit_direction.z;
 
-            // log::warn!("Direction: {:?}, {:?}, {:?}", direction.value, new_direction, delta_seconds);
+            let mut directionscalar = (dx * dx + dy * dy + dz * dz).sqrt();
+            if limitscalar.value.is_finite() && limitscalar.value < Number::MAX {
+                let limitscalarval = limitscalar.value.max(0.) * delta_seconds;
+                let delta = directionscalar - limitscalarval;
+                if delta > PARTICLE_MIN_VALUE && directionscalar > PARTICLE_MIN_VALUE {
+                    let dampen = limitscalar.dampen.clamp(0., 1.);
+                    let factor = (directionscalar - delta * dampen).max(0.);
+                    let scl = factor / directionscalar;
+                    dx *= scl;
+                    dy *= scl;
+                    dz *= scl;
+                    directionscalar = factor;
+                }
+            }
 
-            // *position += new_direction;
-            position.x += velocity[0];
-            position.y += velocity[1];
-            position.z += velocity[2];
+            direction.value.x = dx * inv_delta_seconds;
+            direction.value.y = dy * inv_delta_seconds;
+            direction.value.z = dz * inv_delta_seconds;
+            direction.length = directionscalar * inv_delta_seconds;
+
+            position.x += dx;
+            position.y += dy;
+            position.z += dz;
         });
-        // log::warn!("Direction: End");
     }
 }
 

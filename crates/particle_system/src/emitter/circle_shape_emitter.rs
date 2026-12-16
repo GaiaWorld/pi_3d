@@ -129,13 +129,9 @@ impl CircleShapeEmitter {
         random: &'a mut Random,
         temp: &'a mut Vector3,
     ) {
-        normalize(local_position, temp);
-
-        temp.x += random.random() * shape.base.randomize_direction;
-        temp.y += random.random() * shape.base.randomize_direction;
-        temp.z += random.random() * shape.base.randomize_direction;
-
-        normalize(&temp, direction_to_update);
+        direction_to_update.copy_from(local_position);
+        normalize_direction(direction_to_update, Vector3::new(0., 0., 1.));
+        apply_shape_direction_modifiers(direction_to_update, local_position, &shape.base, random, temp);
     }
 
     pub fn start_position_function<'a>(
@@ -148,7 +144,7 @@ impl CircleShapeEmitter {
         random: &'a mut Random,
         temp: &'a mut Vector3,
     ) {
-        let radius = shape.param[Self::IDX_RADIUS];
+        let radius = shape.param[Self::IDX_RADIUS].max(0.);
         let radius_range = shape.param[Self::IDX_RADIUS_RANGE];
         // let direction_randomizer = shape.base.randomize_direction;
         let arc_value =  shape.param[Self::IDX_ARC_VALUE];
@@ -168,7 +164,14 @@ impl CircleShapeEmitter {
             arc_mode,
             random
         );
-        let rand_radius = radius - random.random() * (radius * radius_range);
+        let thickness = if radius_range.is_finite() { radius_range.clamp(0., 1.) } else { 0. };
+        let u = random.random();
+        let radius_factor = if thickness <= 0. {
+            1.
+        } else {
+            1. - (1. - u.sqrt()) * thickness
+        };
+        let rand_radius = radius * radius_factor;
         let mut rand_x = rand_radius * s.cos();
         let mut rand_y = rand_radius * s.sin();
         let mut rand_z = 0.;

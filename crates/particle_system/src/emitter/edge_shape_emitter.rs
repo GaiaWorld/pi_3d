@@ -123,18 +123,7 @@ impl EdgeShapeEmitter {
         direction_to_update.x = 0.;
         direction_to_update.y = 1.;
         direction_to_update.z = 0.;
-
-        normalize(local_position, temp);
-        let t = shape.base.spherize_direction;
-        direction_to_update.axpy(t, &temp, 1.0 - t);
-            
-        normalize(&direction_to_update, temp);
-
-        temp.x += random.random() * shape.base.randomize_direction;
-        temp.y += random.random() * shape.base.randomize_direction;
-        temp.z += random.random() * shape.base.randomize_direction;
-
-        normalize(&temp, direction_to_update);
+        apply_shape_direction_modifiers(direction_to_update, local_position, &shape.base, random, temp);
     }
 
     pub fn start_position_function<'a>(
@@ -167,7 +156,12 @@ impl EdgeShapeEmitter {
             random
         );
 
-        let mut rand_x = size * (s / arc_value * 2. - 1.);
+        let normalized = if arc_value.is_finite() && arc_value.abs() > crate::PARTICLE_MIN_VALUE {
+            (s / arc_value).clamp(0., 1.)
+        } else {
+            0.5
+        };
+        let mut rand_x = size * (normalized * 2. - 1.);
         let mut rand_y = 0.;
         let mut rand_z = 0.;
         rand_x += (random.random() * 2.0 - 1.0) * shape.base.randomize_position;

@@ -64,7 +64,7 @@ pub fn sys_particle_active(
 pub fn sys_prewarm(
     mut items: Query<
         (
-            (&DisposeReady, &ParticleSystemRunningState, &LocalScaling, &GlobalMatrix, &mut ParticleGravityFactor, &mut ParticleIDs, &mut ParticleSystemTime, &mut ParticleSystemModifyState),
+            (&DisposeReady, &ParticleSystemRunningState, &LocalScaling, &GlobalMatrix, &mut ParticleIDs, &mut ParticleSystemTime, &mut ParticleSystemModifyState),
             (&mut ParticleSystemEmission, &mut ParticleRandom, &mut ParticleBaseRandom, &mut ParticleEmitMatrix, &mut AbsoluteTransform, &mut ParticleDirection),
             (&mut ParticleOrbitOffset, &mut ParticleOrbitVelocity, &mut ParticleOrbitRadial, Option<&mut ParticleTrail>),
             (&mut ParticleDieWaitTime, &mut ParticleStart, &mut ParticleLocal, &mut ParticleVelocityAndForce)
@@ -88,8 +88,9 @@ pub fn sys_prewarm(
     let mut tmpscl = Vector3::zeros();
     let mut tmpvec = Vector3::zeros();
 
+    let delta_ms = psperformance.frame_time_ms.max(1);
     items.iter_mut().for_each(|(
-        (disposestate, state, localscl, gmatrix, mut gravities, mut ids, mut time, mut modifystate),
+        (disposestate, state, localscl, gmatrix, mut ids, mut time, mut modifystate),
         (mut emission, mut random, mut randoms, mut emitmatrix, mut abstransform, mut directions),
         (mut orbitoffset, mut orbitvelocity, mut orbitradial, mut trails),
         (mut diewaittimes, mut particlestart, mut particlelocal, mut particlevelocityforce)
@@ -97,19 +98,18 @@ pub fn sys_prewarm(
         if let Ok((
             base, modifiers, overlifetime
         )) = calculators.get(ids.calculator.as_ref().unwrap().0) {
-            let delta_ms = 66 as u32;
-
-            if state.isrunning && disposestate.0 == false && base.prewarm {
+            if state.isrunning && disposestate.0 == false && base.prewarm && base.looping {
                 // log::error!("Prewarm!!!");
                 let global_position = Vector3::zeros();
 
-                let pretime = base.duration;
+                let pretime = base.duration.max(1);
                 let timescale = time.time_scale;
                 time.time_scale = 1.;
                 let mut runtime = 0;
                 while runtime < pretime {
-                    runtime += delta_ms;
-                    time.run(delta_ms, 1000, base.duration);
+                    let step = delta_ms.min(pretime - runtime).max(1);
+                    runtime += step;
+                    time.run(step, 1000, base.duration);
 
                     fn_emission(base, &modifiers.emission, &mut random, &mut ids, &mut time, &mut emission, &mut randoms, &mut modifystate);
                     fn_emitmatrix(localscl, gmatrix, &ids, &mut emitmatrix, &mut abstransform, &global_position, &mut tmpscl, &mut tmprotation, &mut tmpvec);
@@ -119,16 +119,28 @@ pub fn sys_prewarm(
                     } else {
                         fn_start_lifetime(&modifiers.startlifetime, &ids, &time, &randoms, &mut particlestart.ages, &mut diewaittimes, None, None);
                     }
-                    fn_gravity(&modifiers.gravity, &particlestart.ages, &ids, &time, &emitmatrix, &randoms, &mut particlevelocityforce.gravities);
                     fn_start_size(&modifiers.startsize, &ids, &time, &randoms, &mut particlestart.scale, &mut particlelocal.scalings);
                     fn_start_rotation(&modifiers.startrotation, &ids, &time, &randoms, &mut particlelocal.rotation);
                     fn_start_color(&modifiers.startcolor, &ids, &time, &randoms, &mut particlestart.color, &mut particlelocal.colorsanduvs.color);
                     if let Some(calculator) = &overlifetime.texturesheet {
                         fn_start_texture_sheet(calculator, &ids, &randoms, &mut particlelocal.colorsanduvs.uv);
-                        fn_texturesheet(calculator, &ids, &particlestart.ages, &randoms, &mut particlelocal.colorsanduvs.uv);
                     }
 
-                    fn_gravity(&modifiers.gravity, &particlestart.ages, &ids, &time, &emitmatrix, &randoms, &mut gravities);
+                    fn_gravity(&modifiers.gravity, &particlestart.ages, &ids, &time, &emitmatrix, &randoms, &mut particlevelocityforce.gravities);
+                    for idx in &ids.actives {
+                        if let (Some(target), Some(start)) = (
+                            particlelocal.colorsanduvs.color.0.get_mut(*idx),
+                            particlestart.color.0.get(*idx),
+                        ) {
+                            target.copy_from(start);
+                        }
+                        if let (Some(target), Some(start)) = (
+                            particlelocal.scalings.0.get_mut(*idx),
+                            particlestart.scale.0.get(*idx),
+                        ) {
+                            target.copy_from(start);
+                        }
+                    }
                     if let Some(calculator) = &overlifetime.color {
                         fn_color_over_life_time(calculator, &ids, &particlestart.ages, &randoms, &particlestart.color, &mut particlelocal.colorsanduvs.color);
                     }
@@ -139,7 +151,7 @@ pub fn sys_prewarm(
                         fn_size_over_life_time(calculator, &ids, &time, &particlestart.ages, &randoms, &particlestart.scale, &mut particlelocal.scalings);
                     }
                     if let Some(calculator) = &overlifetime.velocity {
-                        fn_velocity_over_life_time(calculator, &ids, &time, &particlestart.ages, &randoms, &mut particlevelocityforce.velocity);
+                        fn_velocity_over_life_time(calculator, &ids, &time, &particlestart.ages, &emitmatrix, &randoms, &mut particlevelocityforce.velocity);
                     }
                     if let Some(calculator) = &overlifetime.limitvelocity {
                         fn_limit_velocity_over_life_time(calculator, &ids, &time, &particlestart.ages, &randoms, &mut particlevelocityforce.limitvelocityscalar);
@@ -148,6 +160,9 @@ pub fn sys_prewarm(
                     fn_orbit_over_life_time(&overlifetime.orbitoffset, &overlifetime.orbitvelocity, &overlifetime.orbitradial, &ids, &particlestart.ages, &randoms, &mut orbitoffset, &mut orbitvelocity, &mut orbitradial);
                     if let Some(calculator) = &overlifetime.speed {
                         fn_speed_modifier_over_life_time(calculator, &ids, &time, &particlestart.ages, &randoms, &mut particlevelocityforce.speedfector);
+                    }
+                    if let Some(calculator) = &overlifetime.texturesheet {
+                        fn_texturesheet(calculator, &ids, &particlestart.ages, &randoms, &mut particlelocal.colorsanduvs.uv);
                     }
                     fn_direction(&modifiers.shapeemitter, &ids, &time, &particlevelocityforce.velocity, &particlevelocityforce.gravities, &particlevelocityforce.forces, &particlevelocityforce.speedfector, &particlevelocityforce.limitvelocityscalar, &orbitoffset, &orbitvelocity, &orbitradial, &mut directions, &mut particlelocal.position, &mut tempvec3, &mut orbit_center, &mut orbit_direction);
 
@@ -256,9 +271,11 @@ fn fn_emission(
 ) {
     *modifystate = ParticleSystemModifyState;
 
-    let rate_over_time = calcemission.rateovertime.interpolate(particlesystime.emission_progress, random.random()) as usize;
-    // log::warn!("Emission Rate: {:?}, ", rate_over_time);
-    emission.start(
+    let rate_over_time = calcemission
+        .rateovertime
+        .interpolate(particlesystime.loop_progress, random.random())
+        .max(0.);
+    emission.start_with_rate(
         base.looping, base.duration,
         &particlesystime, rate_over_time,
         &calcemission.bursts,
@@ -453,6 +470,20 @@ pub fn sys_over_lifetime(
         let startsizes = &particlestart.scale;
 
         let ages = &particlestart.ages;
+        for idx in &ids.actives {
+            if let (Some(target), Some(start)) = (
+                particlelocal.colorsanduvs.color.0.get_mut(*idx),
+                startcolors.0.get(*idx),
+            ) {
+                target.copy_from(start);
+            }
+            if let (Some(target), Some(start)) = (
+                particlelocal.scalings.0.get_mut(*idx),
+                startsizes.0.get(*idx),
+            ) {
+                target.copy_from(start);
+            }
+        }
         if let Ok(calculator) = calculators.get(ids.calculator.as_ref().unwrap().0) {
             fn_gravity(&calculator.gravity, ages, ids, time, emitmatrixs, randoms, &mut particlevelocityforce.gravities);
         }
@@ -463,7 +494,7 @@ pub fn sys_over_lifetime(
             if let Some(calculator) = &calculator.color { fn_color_over_life_time(calculator, ids, ages, randoms, startcolors, &mut particlelocal.colorsanduvs.color); }
             if let Some(calculator) = &calculator.rotation { fn_rotation_over_life_time(calculator, ids, time, ages, randoms, &mut particlelocal.rotation); }
             if let Some(calculator) = &calculator.size { fn_size_over_life_time(calculator, ids, time, ages, randoms, startsizes, &mut particlelocal.scalings); }
-            if let Some(calculator) = &calculator.velocity { fn_velocity_over_life_time(calculator, ids, time, ages, randoms, &mut particlevelocityforce.velocity); }
+            if let Some(calculator) = &calculator.velocity { fn_velocity_over_life_time(calculator, ids, time, ages, emitmatrixs, randoms, &mut particlevelocityforce.velocity); }
             if let Some(calculator) = &calculator.speed { fn_speed_modifier_over_life_time(calculator, ids, time, ages, randoms, &mut particlevelocityforce.speedfector); }
             if let Some(calculator) = &calculator.limitvelocity { fn_limit_velocity_over_life_time(calculator, ids, time, ages, randoms, &mut particlevelocityforce.limitvelocityscalar); }
             if let Some(calculator) = &calculator.texturesheet { fn_texturesheet(calculator, ids, ages, randoms, &mut particlelocal.colorsanduvs.uv); }
@@ -518,12 +549,13 @@ pub fn fn_size_over_life_time(
 
 pub fn fn_velocity_over_life_time(
     calculator: &ParticleCalculatorVelocityOverLifetime,
-    ids: &ParticleIDs, time: &ParticleSystemTime, ages: &ParticleAgeLifetime, randoms: &ParticleBaseRandom, items: &mut ParticleVelocity,
+    ids: &ParticleIDs, time: &ParticleSystemTime, ages: &ParticleAgeLifetime,
+    emitmatrixs: &ParticleEmitMatrix, randoms: &ParticleBaseRandom, items: &mut ParticleVelocity,
 ) {
     let calculator = &calculator.0;
     // let newids = &ids.newids;
     let activeids = &ids.actives;
-    items.run(activeids, ages, randoms, time, calculator);
+    items.run_with_emit_matrix(activeids, ages, &randoms.0, calculator, Some(emitmatrixs));
 }
 
 pub fn fn_orbit_over_life_time(

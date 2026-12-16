@@ -41,6 +41,7 @@ pub struct TextureSheet {
 
 impl TextureSheet {
     pub fn set_tiles_x(&mut self, v: f32) {
+        let v = if v.is_finite() && v > 0. { v } else { 1. };
         self._tiles_x = v;
         self.u_scale = 1. / v;
         // self._tilesXY = self._tilesX * self._tilesY;
@@ -49,6 +50,7 @@ impl TextureSheet {
         return self._tiles_x;
     }
     pub fn set_tiles_y(&mut self, v: f32) {
+        let v = if v.is_finite() && v > 0. { v } else { 1. };
         self._tiles_y = v;
         self.v_scale = 1. / v;
         // self._tilesXY = self._tilesX * self._tilesY;
@@ -79,12 +81,14 @@ impl TextureSheet {
         particle: &mut TextureUV,
         randoms: &BaseRandom
     ) {
+        let tiles_y = if self._tiles_y.is_finite() && self._tiles_y >= 1. { self._tiles_y } else { 1. };
         particle.start_frame = self.start_frame.interpolate(0., randoms.base);
 
         if let RowMode::Custom = self.row_mode {
-            particle.row = self.custom_row;
+            particle.row = self.custom_row.floor().clamp(0., tiles_y - 1.);
         } else {
-            particle.row = (randoms.w * self._tiles_y).round() % self._tiles_y;
+            let random = randoms.w.clamp(0., 0.999999);
+            particle.row = (random * tiles_y).floor().clamp(0., tiles_y - 1.);
         }
     }
 
@@ -94,30 +98,40 @@ impl TextureSheet {
         amount: f32,
         randoms: &BaseRandom
     ) {
+        let tiles_x = if self._tiles_x.is_finite() && self._tiles_x >= 1. { self._tiles_x } else { 1. };
+        let tiles_y = if self._tiles_y.is_finite() && self._tiles_y >= 1. { self._tiles_y } else { 1. };
         if self.active {
-            let interpolation = self.frame_over_time.interpolate((amount * self.cycles) % 1., randoms.base);
+            let cycles = if self.cycles.is_finite() && self.cycles > 0. { self.cycles } else { 1. };
+            let progress = amount.clamp(0., 1.);
+            let curve_amount = if progress >= 1. {
+                1.
+            } else {
+                let t = progress * cycles;
+                t - t.floor()
+            };
+            let interpolation = self.frame_over_time.interpolate(curve_amount, randoms.base);
             let start = particle.start_frame;
-            let mut _cell_id = 0.;
-            let mut _cell_x = 0.;
-            let mut _cell_y = 0.;
+            let cell_x: f32;
+            let cell_y: f32;
 
             if let AnimationMode::SingleRow = self.anim_mode {
-                _cell_y = particle.row;
-                _cell_x = (((start + interpolation) * self._tiles_x) % self._tiles_x).floor();
+                cell_y = particle.row.floor().clamp(0., tiles_y - 1.);
+                cell_x = (((start + interpolation) * tiles_x).floor()).clamp(0., tiles_x - 1.);
             } else {
-                _cell_id = (start + interpolation) * self._tiles_x * self._tiles_y;
-                _cell_x = (_cell_id % self._tiles_x).floor();
-                _cell_y = (_cell_id / self._tiles_x).floor();
+                let total = tiles_x * tiles_y;
+                let cell_id = (((start + interpolation) * total).floor()).clamp(0., total - 1.);
+                cell_x = cell_id % tiles_x;
+                cell_y = (cell_id / tiles_x).floor().clamp(0., tiles_y - 1.);
             }
 
-            particle.data[2] = _cell_x / self._tiles_x;
-            particle.data[3] = (self._tiles_y - _cell_y - 1.) / self._tiles_y;
+            particle.data[2] = cell_x / tiles_x;
+            particle.data[3] = (tiles_y - cell_y - 1.) / tiles_y;
         } else {
             particle.data[2] = 0.;
-            particle.data[3] = (self._tiles_y - 0. - 1.) / self._tiles_y;
+            particle.data[3] = (tiles_y - 1.) / tiles_y;
         }
 
-        particle.data[0] = 1. / self._tiles_x;
-        particle.data[1] = 1. / self._tiles_y;
+        particle.data[0] = 1. / tiles_x;
+        particle.data[1] = 1. / tiles_y;
     }
 }
